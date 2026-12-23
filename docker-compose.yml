@@ -15,7 +15,7 @@ x-app: &app
     args:
       # "embeddings" adds sentence-transformers for the real BGE-small CPU model;
       # offline-fixture mode does not need it. Add "streamlit" for the Phase 10 client.
-      # Note: on Linux the lock resolves torch with CUDA wheels (~3 GB) — for a slim
+      # Note: Linux uses CPU-only torch wheels. For a slimmer offline-fixture
       # stack run:  $env:UV_EXTRAS=""; docker compose up --build
       # `${UV_EXTRAS-embeddings}`: default applies only when UNSET (empty stays empty).
       UV_EXTRAS: "${UV_EXTRAS-embeddings}"

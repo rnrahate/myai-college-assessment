@@ -28,10 +28,21 @@ dependencies = [
     "redis>=8.2.1",
     "structlog>=26.1.0",
     "sympy>=1.14.0",
-    "taskiq>=0.13.0",
+    "taskiq[opentelemetry]>=0.13.0",
     "taskiq-redis>=1.2.4",
     "tenacity>=8.2.3,<9.2.0",
     "uvicorn[standard]>=0.58.0",
+    "opentelemetry-distro>=0.67b2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.2",
+    "opentelemetry-instrumentation-aiohttp-client>=0.67b2",
+    "opentelemetry-instrumentation-fastapi>=0.67b2",
+    "opentelemetry-instrumentation-httpx>=0.67b2",
+    "opentelemetry-instrumentation-pymongo>=0.67b2",
+    "opentelemetry-instrumentation-redis>=0.67b2",
+    "opentelemetry-instrumentation-requests>=0.67b2",
+    "opentelemetry-instrumentation-threading>=0.67b2",
+    "opentelemetry-instrumentation-urllib>=0.67b2",
+    "opentelemetry-instrumentation-urllib3>=0.67b2",
 ]
 
 [project.scripts]

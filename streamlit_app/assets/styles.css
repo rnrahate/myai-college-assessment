@@ -1,0 +1,362 @@
+/* MyAI College V1 - design system: Swiss / International Typographic Grid.
+   Rules: thin borders, 8px rhythm, flat surfaces (no gradients, no glass),
+   restrained shadows, animations bound to real backend state only. */
+
+:root {
+  --bg: #ffffff;
+  --bg-warm: #fff9f0;
+  --brand: #f97316;
+  --brand-hover: #c2410c;
+  --accent: #facc15;
+  --highlight: #fef3c7;
+  --text: #18181b;
+  --text-secondary: #52525b;
+  --border: #e4e4e7;
+  --success: #15803d;
+  --error: #dc2626;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --radius: 6px;
+  --font-sans: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ------------------------------------------------------------------ base */
+.stApp {
+  background: var(--bg);
+}
+
+body,
+.stMarkdown,
+.stTextInput label,
+.stTextArea label,
+.stSelectbox label,
+.stMultiSelect label {
+  font-family: var(--font-sans);
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+h1 { font-size: 2rem; margin-bottom: var(--space-2); }
+h2 { font-size: 1.375rem; }
+h3 { font-size: 1.0625rem; }
+
+p, li, div {
+  color: var(--text);
+}
+
+/* Numerics in mono (data, ids, marks, timers). */
+.mono,
+.stCodeBlock,
+[data-testid="stMetricValue"] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-testid="stMetricValue"] {
+  color: var(--text);
+  font-size: 1.5rem;
+}
+
+[data-testid="stMetricLabel"] {
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+}
+
+/* ------------------------------------------------------------ page grid */
+.page-header {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.page-header .eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand);
+  margin-bottom: var(--space-1);
+}
+
+.page-header .subtitle {
+  color: var(--text-secondary);
+  font-size: 0.9375rem;
+  margin-top: var(--space-1);
+}
+
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-top: var(--space-4);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--space-1);
+}
+
+/* ---------------------------------------------------------------- cards */
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: var(--space-3);
+  height: 100%;
+}
+
+.card.warm { background: var(--bg-warm); }
+.card.accent { border-color: var(--accent); background: var(--highlight); }
+
+.card h4 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9375rem;
+}
+
+.card .meta {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+/* --------------------------------------------------------------- badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge.done { color: var(--success); border-color: #bbf7d0; background: #f0fdf4; }
+.badge.failed { color: var(--error); border-color: #fecaca; background: #fef2f2; }
+.badge.running { color: var(--brand); border-color: #fed7aa; background: #fff7ed; }
+.badge.waiting { color: #92400e; border-color: var(--accent); background: var(--highlight); }
+.badge.pending { color: var(--text-secondary); }
+.badge.retrying { color: #92400e; border-color: var(--accent); background: var(--highlight); }
+
+/* ------------------------------------------------------- stage timeline */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid var(--border);
+}
+
+.timeline li {
+  position: relative;
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.timeline li::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 14px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.timeline li .stage-time {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-secondary);
+  margin-left: var(--space-2);
+}
+
+.timeline li.done { color: var(--text); }
+.timeline li.done::before { background: var(--success); border-color: var(--success); }
+
+.timeline li.active { color: var(--text); font-weight: 600; }
+.timeline li.active::before {
+  background: var(--brand);
+  border-color: var(--brand);
+  animation: stage-pulse 1.4s ease-in-out infinite;
+}
+
+.timeline li.failed { color: var(--error); }
+.timeline li.failed::before { background: var(--error); border-color: var(--error); }
+
+/* ------------------------------------------------------------ animations
+   Only run while the UI is bound to a live backend state (class toggled by
+   Python) and never when the user prefers reduced motion. No idle loops. */
+@keyframes stage-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.45); opacity: 0.55; }
+}
+
+@keyframes bar-stripes {
+  from { background-position: 0 0; }
+  to { background-position: 24px 0; }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mascot-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.08); }
+}
+
+@keyframes mascot-think {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-2deg); }
+}
+
+@keyframes mascot-celebrate {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-8px); }
+  65% { transform: translateY(-2px); }
+}
+
+@keyframes mascot-alert {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* Live progress bar bound to a real job status (class set from backend state). */
+.progress-live {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  position: relative;
+}
+
+.progress-live > span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transition: width 0.5s ease;
+}
+
+.progress-live.indeterminate > span {
+  width: 35% !important;
+  animation: sweep 1.2s linear infinite;
+}
+
+.rise { animation: rise-in 0.35s ease-out both; }
+
+.mascot.blink .mascot-eyes { animation: mascot-blink 4s step-end 1; transform-origin: center; }
+.mascot.think { animation: mascot-think 2.4s ease-in-out infinite; }
+.mascot.celebrate { animation: mascot-celebrate 1s ease-in-out 2; }
+.mascot.alert { animation: mascot-alert 0.5s ease-in-out 3; }
+
+/* --------------------------------------------------------- data tables */
+[data-testid="stDataFrame"] div,
+[data-testid="stTable"] {
+  font-family: var(--font-sans);
+}
+
+[data-testid="stDataFrame"] th,
+.stTable thead th {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  background: var(--bg-warm);
+}
+
+/* ---------------------------------------------------------------- misc */
+[data-testid="stSidebar"] {
+  background: var(--bg-warm);
+  border-right: 1px solid var(--border);
+}
+
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+  color: var(--text-secondary);
+}
+
+[data-testid="stHorizontalBlock"] { gap: var(--space-3); }
+
+div[data-testid="stExpander"] {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.stButton > button {
+  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: 0.875rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.stButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primary"] {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.stButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button[kind="primary"]:hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
+
+.stButton > button:disabled {
+  opacity: 0.55;
+}
+
+[data-testid="stNotification"] { border-radius: var(--radius); }
+
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: var(--space-4) 0;
+}
+
+/* ------------------------------------------------------- reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

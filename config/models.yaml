@@ -1,0 +1,252 @@
+# MyAI College - central model registry (no secrets).
+# Verified against official documentation on 2026-12-22 (see source_urls).
+# approval_status values: pending_owner_approval | approved | rejected
+# Pricing figures are list prices in USD per 1M tokens from official pricing pages on verified_on.
+registry_version: "2026-12-22"
+
+models:
+  - key: gemini_decision_2
+    provider: gemini
+    task_family: structured_decision
+    tasks: [classification, routing, rubric_scoring, uncertainty_resolution]
+    model_id: gemini-decision-2
+    api: decisions
+    modality: [text, image, pdf, audio, video]
+    credential_var: GEMINI_API_KEY
+    sdk: google-genai (>=3.2) / REST v1beta decisions endpoint
+    free_tier: true
+    free_tier_notes: "Free of charge per official pricing table; free-tier inputs are used to improve Google products; verify student/minor eligibility before real data."
+    quota_notes: "Not verified for this project. Check AI Studio rate-limit page for the eligible project."
+    paid_pricing_usd_per_1m: {input: 0.10, output: 0.0}
+    pricing_notes: "Zero output tokens; each request bills shared input once plus per-question instructions/criteria. Batch API not supported."
+    limits: "1-1000 questions per request, 2-255 choice options, 2-255 score levels (2-10 recommended), 262,144-token context; questions are text-only instructions."
+    limitations:
+      - "Decisions API only supports gemini-decision-1/2; not a general generative tool-calling agent."
+      - "No context caching, Batch API, Flex or Priority inference."
+      - "Sibling question batches can shift scores slightly; calibrate thresholds per batch shape."
+    source_urls:
+      - https://ai.google.dev/gemini-api/docs/decisions-api
+      - https://ai.google.dev/gemini-api/docs/models
+      - https://ai.google.dev/gemini-api/docs/pricing
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: groq_120b_decision
+
+  - key: gemini_3_5_flash_lite
+    provider: gemini
+    task_family: formatting_and_mapping
+    tasks: [document_formatting, question_mapping, simple_extraction]
+    model_id: gemini-3.5-flash-lite
+    api: generate_content
+    modality: [text, image, pdf, audio, video]
+    credential_var: GEMINI_API_KEY
+    sdk: google-genai
+    free_tier: true
+    free_tier_notes: "Free of charge per official pricing table; free tier inputs may be used to improve products."
+    quota_notes: "Not verified for this project."
+    paid_pricing_usd_per_1m: {input: 0.30, output: 2.50}
+    pricing_notes: "Input rate applies to text/image/video/audio. Context caching storage $1.00/1M tokens/hour where enabled."
+    limitations:
+      - "Do not confuse with gemini-3.5-flash-lite-tts / gemini-3.8-flash-lite-tts speech models."
+      - "Text formatting only in this project; vision/diagram tasks route to the approved vision model."
+    source_urls:
+      - https://ai.google.dev/gemini-api/docs/models
+      - https://ai.google.dev/gemini-api/docs/pricing
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: groq_gpt_oss_20b
+
+  - key: gemini_3_8_flash
+    provider: gemini
+    task_family: vision
+    tasks: [vision_interpretation, diagram_interpretation, chart_reading]
+    model_id: gemini-3.8-flash
+    api: generate_content
+    modality: [text, image, pdf]
+    credential_var: GEMINI_API_KEY
+    sdk: google-genai
+    free_tier: true
+    free_tier_notes: "Free of charge per official pricing table (as of 2026-12-22)."
+    quota_notes: "Not verified for this project."
+    paid_pricing_usd_per_1m: {input: 0.75, output: 3.75}
+    pricing_notes: "Rates shown through 2026-12-31; official page lists $1.50 input / $7.50 output starting 2027-01-01."
+    limitations:
+      - "Only used conditionally for diagrams/charts that OCR cannot represent."
+      - "Never substitutes for text-only providers on vision tasks."
+    source_urls:
+      - https://ai.google.dev/gemini-api/docs/models
+      - https://ai.google.dev/gemini-api/docs/pricing
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: null
+
+  - key: gemini_4_hydrogen
+    provider: gemini
+    task_family: advanced_reasoning_optional
+    tasks: [hard_reasoning_escalation, complex_grievance_review]
+    model_id: gemini-4-hydrogen
+    api: generate_content
+    modality: [text, image, pdf]
+    credential_var: GEMINI_API_KEY
+    sdk: google-genai
+    free_tier: true
+    free_tier_notes: "Free of charge per official pricing table; every token including thinking tokens is counted."
+    quota_notes: "Not verified for this project."
+    paid_pricing_usd_per_1m: {input: 1.50, output: 7.50}
+    pricing_notes: "Output price includes thinking tokens."
+    limitations:
+      - "Disabled by default in execution policies; optional escalation only."
+    source_urls:
+      - https://ai.google.dev/gemini-api/docs/models
+      - https://ai.google.dev/gemini-api/docs/pricing
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: groq_gpt_oss_120b
+
+  - key: groq_gpt_oss_120b
+    provider: groq
+    task_family: reasoning_generation
+    tasks: [rubric_generation, rubric_scoring_fallback, feedback_escalation, grievance_rescore, structured_decision_fallback]
+    model_id: openai/gpt-oss-120b
+    api: chat_completions
+    modality: [text]
+    credential_var: GROQ_API_KEY
+    sdk: groq (AsyncGroq) / OpenAI-compatible REST
+    free_tier: true
+    free_tier_notes: "Groq offers a free developer tier; exact current rate limits for this project's account not verified."
+    quota_notes: "Official model page lists DEVELOPER PLAN limits 250K TPM / 1K RPM; account-specific tier not verified."
+    paid_pricing_usd_per_1m: {input: 0.33, output: 0.71}
+    pricing_notes: "Listed on Groq supported models page 2026-12-22."
+    limitations:
+      - "Text-only modality; never used for images/PDF vision."
+      - "Same-provider escalation is complexity fallback, NOT outage resilience."
+      - "Preview/experimental status and data-use terms must be re-verified before real student data."
+    source_urls:
+      - https://console.groq.com/docs/models
+      - https://console.groq.com/docs/quickstart
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: null
+
+  - key: groq_gpt_oss_20b
+    provider: groq
+    task_family: efficient_generation
+    tasks: [document_formatting_fallback, feedback_generation, question_mapping_fallback]
+    model_id: openai/gpt-oss-20b
+    api: chat_completions
+    modality: [text]
+    credential_var: GROQ_API_KEY
+    sdk: groq (AsyncGroq) / OpenAI-compatible REST
+    free_tier: true
+    free_tier_notes: "Groq free developer tier; account-specific limits not verified."
+    quota_notes: "Official model page lists DEVELOPER PLAN limits 250K TPM / 1K RPM; account-specific tier not verified."
+    paid_pricing_usd_per_1m: {input: 0.17, output: 0.36}
+    pricing_notes: "Listed on Groq supported models page 2026-12-22."
+    limitations:
+      - "Text-only modality; cannot read images or PDFs directly."
+    source_urls:
+      - https://console.groq.com/docs/models
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: null
+
+  - key: paddleocr_vl_hosted
+    provider: paddleocr_hosted
+    task_family: ocr
+    tasks: [ocr_primary, layout_parsing]
+    model_id: PaddleOCR-VL-1.8
+    api: hosted_jobs
+    modality: [image, pdf]
+    credential_var: PADDLEOCR_ACCESS_TOKEN
+    sdk: HTTPX against hosted PaddleOCR AI Studio API
+    free_tier: unknown
+    free_tier_notes: "Quota/pricing not verified for this project."
+    quota_notes: "Not verified."
+    paid_pricing_usd_per_1m: null
+    pricing_notes: "Not verified; hosted AI Studio token may have account quotas."
+    limitations:
+      - "Hosted job API is asynchronous (submit/poll/result); remote job IDs must be persisted to avoid duplicate submissions."
+      - "Adapter contract is unverified live (no credentials available during implementation)."
+    source_urls:
+      - https://ai.baidu.com/ai-doc/AISTUDIO/Mml7n69e7
+    endpoint: https://paddleocr.aistudio-app.com/api/v2/ocr/jobs
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: minicpm_ocr_1_0
+
+  - key: minicpm_ocr_1_0
+    provider: modelbest
+    task_family: ocr
+    tasks: [ocr_secondary, ocr_fallback]
+    model_id: MiniCPM-OCR-1.0
+    api: document_parse
+    modality: [image, pdf]
+    credential_var: MODELBEST_API_KEY
+    sdk: HTTPX against ModelBest global Document Parse API (/v1/document-parse and /v1/document-parse/jobs)
+    free_tier: false
+    free_tier_notes: "Introductory credit balance (e.g., 110 credits); do not assume credits equal USD or renew monthly."
+    quota_notes: "Verified via GET https://api.modelbest.ai/v1/models on 2026-12-22."
+    paid_pricing_usd_per_1m: null
+    credits_per_1m: {input: 0.03, output: 0.03}
+    pricing_notes: "Promotional/current platform rate: 0.03 credits per 1M input tokens and 0.03 credits per 1M output tokens (credits != USD)."
+    limits: "Files up to 64 MiB, images up to 24 MiB, PDFs up to 500 pages."
+    limitations:
+      - "First fallback after PaddleOCR-VL-1.8; invoked only on primary failure or low extraction quality."
+      - "Credits are tracked separately from USD billing."
+    source_urls:
+      - https://platform.modelbest.ai/console/docs/api/document-parse
+      - https://platform.modelbest.cn/console/docs/models
+      - https://github.com/OpenBMB/MiniCPM-OCR
+      - https://huggingface.co/openbmb/MiniCPM-OCR-1.0
+    endpoint: https://api.modelbest.ai/v1/document-parse
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: null
+
+  - key: bge_small_en_v1_5
+    provider: local
+    task_family: embedding
+    tasks: [semantic_embedding]
+    model_id: BAAI/bge-small-en-v1.5
+    api: sentence_transformers
+    modality: [text]
+    credential_var: null
+    sdk: sentence-transformers, CPU
+    free_tier: true
+    free_tier_notes: "Open model (MIT license); runs locally on CPU, no hosted key."
+    quota_notes: "Local compute only."
+    paid_pricing_usd_per_1m: {input: 0.0, output: 0.0}
+    pricing_notes: "No API cost; CPU/RAM cost only."
+    limits: "384 dimensions; recommended query instruction 'Represent this sentence for searching relevant passages: '; max sequence 512 tokens."
+    limitations:
+      - "Requires sentence-transformers/torch optional extra; docker image includes it."
+      - "Changing model requires a full versioned index rebuild (no mixed dimensions)."
+    source_urls:
+      - https://huggingface.co/BAAI/bge-small-en-v1.5
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: null
+
+  - key: tavily_search
+    provider: tavily
+    task_family: web_verification
+    tasks: [external_verification]
+    model_id: tavily-search
+    api: rest
+    modality: [text]
+    credential_var: TAVILY_API_KEY
+    sdk: HTTPX against https://api.tavily.com/search
+    free_tier: unknown
+    free_tier_notes: "Free monthly credits advertised by Tavily; exact current quota not verified for this project."
+    quota_notes: "Not verified."
+    paid_pricing_usd_per_1m: null
+    pricing_notes: "Not verified; per-credit pricing."
+    limitations:
+      - "Teacher-enabled per exam; no PII in queries; retrieved content treated as untrusted data."
+      - "Only for plausibly correct alternatives or insufficient official key content."
+    source_urls:
+      - https://docs.tavily.com/
+    endpoint: https://api.tavily.com/search
+    verified_on: "2026-12-22"
+    approval_status: approved
+    fallback_key: null

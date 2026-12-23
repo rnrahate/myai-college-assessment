@@ -1,0 +1,26 @@
+# Keep the image small and avoid shipping secrets/state.
+.git
+.gitignore
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.env
+.env.*
+!.env.example
+node_modules
+artifacts
+data
+models_info_docs and ss
+tests
+docs
+*.md
+!README.md
+docker-compose.yml
+Dockerfile
+.dockerignore
+.github
+railway.json

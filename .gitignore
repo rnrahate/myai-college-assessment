@@ -1,0 +1,44 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+keys/
+
+# Owner-only material — never push to GitHub
+MASTER_PROMPT for project.md
+docs/
+models_info_docs and ss/
+
+# Local data / state
+data/
+artifacts/
+.langgraph_api/
+langgraph_dev/
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Test / demo leftovers
+.demo_out/

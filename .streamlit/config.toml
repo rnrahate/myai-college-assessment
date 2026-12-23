@@ -1,0 +1,19 @@
+# MyAI College V1 - Streamlit client theme (Swiss / minimal educational dashboard).
+
+[theme]
+primaryColor = "#F97316"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#FFF9F0"
+textColor = "#18181B"
+font = "sans serif"
+
+[server]
+headless = true
+maxUploadSize = 25
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = "none"

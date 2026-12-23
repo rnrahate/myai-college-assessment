@@ -1,0 +1,43 @@
+{
+  "name": "knowledge_vector_index",
+  "type": "vectorSearch",
+  "description": "Atlas Vector Search index for MyAI College knowledge_chunks (BGE-small-en-v1.5, 384-dim, cosine). Mirrors the runtime filter scope in ai_engine/tools/vector_search.py:_scope_filter. Apply via scripts/create_vector_index.py --apply or the Atlas UI.",
+  "definition": {
+    "fields": [
+      {
+        "type": "vector",
+        "path": "embedding",
+        "numDimensions": 384,
+        "similarity": "cosine"
+      },
+      {
+        "type": "filter",
+        "path": "organization_id"
+      },
+      {
+        "type": "filter",
+        "path": "subject_id"
+      },
+      {
+        "type": "filter",
+        "path": "exam_id"
+      },
+      {
+        "type": "filter",
+        "path": "question_id"
+      },
+      {
+        "type": "filter",
+        "path": "question_no"
+      },
+      {
+        "type": "filter",
+        "path": "knowledge_version"
+      },
+      {
+        "type": "filter",
+        "path": "approved"
+      }
+    ]
+  }
+}

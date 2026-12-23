@@ -1,0 +1,100 @@
+# MyAI College V1 - local / self-hosted deployment stack.
+#
+#   cp .env.example .env        # once (never commit .env)
+#   docker compose up --build
+#
+# Services: MongoDB 8 (authoritative store) · Redis 7 (Taskiq dispatch channel) ·
+# API · worker (Taskiq) · scheduler (Taskiq, MUST stay a singleton).
+#
+# NOTE: written while the Docker daemon was not running locally - see docs/DEPLOYMENT.md
+# for what was and was not verified.
+
+x-app: &app
+  build:
+    context: .
+    args:
+      # "embeddings" adds sentence-transformers for the real BGE-small CPU model;
+      # offline-fixture mode does not need it. Add "streamlit" for the Phase 10 client.
+      # Note: on Linux the lock resolves torch with CUDA wheels (~3 GB) — for a slim
+      # stack run:  $env:UV_EXTRAS=""; docker compose up --build
+      # `${UV_EXTRAS-embeddings}`: default applies only when UNSET (empty stays empty).
+      UV_EXTRAS: "${UV_EXTRAS-embeddings}"
+  image: myai-college:local
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  # Compose network names override the .env values so services reach each other.
+  environment:
+    MONGODB_URI: mongodb://mongo:27017/myai_college
+    REDIS_URL: redis://redis:6379/0
+  depends_on:
+    mongo:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  api:
+    <<: *app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=4)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+  worker:
+    <<: *app
+    command: ["taskiq", "worker", "workers.broker:broker"]
+    # No HTTP port: disable the image's API-oriented HEALTHCHECK (it would always fail).
+    healthcheck:
+      disable: true
+    # Scale workers with `docker compose up --scale worker=N`; the stream consumer
+    # group supports multiple consumers.
+
+  scheduler:
+    <<: *app
+    command: ["taskiq", "scheduler", "scheduler.scheduler:scheduler"]
+    # SINGLETON: reconciliation/deadline ticks are not leader-elected. Never scale >1.
+    healthcheck:
+      disable: true
+    deploy:
+      replicas: 1
+
+volumes:
+  mongo_data:
+  redis_data:

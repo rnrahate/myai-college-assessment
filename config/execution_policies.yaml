@@ -1,0 +1,117 @@
+# Execution policies: task routing, fallback chains, budgets, retries and thresholds.
+# Model keys refer to config/models.yaml. Python (gateway) enforces all of these.
+version: "1.0"
+
+routing:
+  classification:
+    primary: gemini_decision_2
+    fallbacks: [groq_gpt_oss_120b]
+    min_confidence: 0.65
+  routing:
+    primary: gemini_decision_2
+    fallbacks: [groq_gpt_oss_120b]
+    min_confidence: 0.65
+  document_formatting:
+    primary: gemini_3_5_flash_lite
+    fallbacks: [groq_gpt_oss_20b]
+  question_mapping:
+    primary: gemini_3_5_flash_lite
+    fallbacks: [groq_gpt_oss_20b]
+  vision_interpretation:
+    primary: gemini_3_8_flash
+    fallbacks: []
+  diagram_interpretation:
+    primary: gemini_3_8_flash
+    fallbacks: []
+  rubric_generation:
+    primary: groq_gpt_oss_120b
+    fallbacks: []
+  rubric_scoring:
+    primary: gemini_decision_2
+    fallbacks: [groq_gpt_oss_120b]
+    min_confidence: 0.60
+  rubric_scoring_fallback:
+    primary: groq_gpt_oss_120b
+    fallbacks: []
+  feedback_generation:
+    primary: groq_gpt_oss_20b
+    fallbacks: [groq_gpt_oss_120b]
+  feedback_escalation:
+    primary: groq_gpt_oss_120b
+    fallbacks: []
+  grievance_rescore:
+    primary: gemini_decision_2
+    fallbacks: [groq_gpt_oss_120b]
+    min_confidence: 0.60
+  hard_reasoning_escalation:
+    primary: gemini_4_hydrogen
+    fallbacks: [groq_gpt_oss_120b]
+    enabled: false
+  ocr_primary:
+    primary: paddleocr_vl_hosted
+    fallbacks: [minicpm_ocr_1_0]
+  ocr_secondary:
+    primary: minicpm_ocr_1_0
+    fallbacks: []
+  ocr_fallback:
+    primary: minicpm_ocr_1_0
+    fallbacks: []
+  semantic_embedding:
+    primary: bge_small_en_v1_5
+    fallbacks: []
+  external_verification:
+    primary: tavily_search
+    fallbacks: []
+
+limits:
+  max_model_calls_per_job: 30
+  max_model_calls_per_submission: 8
+  max_reaction_steps_per_question: 3
+  max_ocr_providers_per_region: 2
+  max_ocr_attempts_per_page: 1
+  max_vision_passes_per_page: 1
+  max_format_retries: 1
+  max_decision_calls_per_page: 2
+  max_graph_steps: 60
+  max_retries_per_call: 2
+  max_questions_per_decision_request: 40
+  max_fallback_depth: 2
+  job_timeout_seconds: 900
+  per_page_ocr_cost_estimate_usd: 0.0
+
+rate_limits:
+  # Requests per minute / tokens per minute (project-level client-side guard; account quotas are external).
+  gemini-decision-2: {rpm: 15, tpm: 100000, daily_requests: 500}
+  gemini-3.5-flash-lite: {rpm: 15, tpm: 200000, daily_requests: 500}
+  gemini-3.8-flash: {rpm: 10, tpm: 200000, daily_requests: 200}
+  gemini-4-hydrogen: {rpm: 5, tpm: 100000, daily_requests: 100}
+  openai/gpt-oss-120b: {rpm: 25, tpm: 250000, daily_requests: 2000}
+  openai/gpt-oss-20b: {rpm: 25, tpm: 250000, daily_requests: 3000}
+  PaddleOCR-VL-1.8: {rpm: 10, tpm: 0, daily_requests: 200}
+  MiniCPM-OCR-1.0: {rpm: 10, tpm: 0, daily_requests: 200}
+  tavily-search: {rpm: 10, tpm: 0, daily_requests: 100}
+
+budgets:
+  # Conservative defaults; cost values are estimates from list prices. Paid calls require ALLOW_PAID_AI_CALLS.
+  max_paid_cost_per_job_usd: 0.50
+  max_paid_cost_per_submission_usd: 0.10
+  max_paid_cost_per_exam_usd: 25.00
+  max_paid_cost_per_day_usd: 10.00
+
+retry:
+  base_delay_seconds: 1.0
+  max_delay_seconds: 20.0
+  jitter_fraction: 0.25
+  retryable_http_statuses: [408, 409, 425, 429, 500, 502, 503, 504]
+  circuit_breaker:
+    failure_threshold: 5
+    reset_seconds: 60
+
+scoring:
+  # Python converts model score probabilities to approved rubric levels, then to marks.
+  level_selection: "highest_probability"   # approved deterministic conversion
+  low_confidence_review_threshold: 0.60
+  ocr_uncertainty_review_threshold: 0.55
+  feedback_max_chars: 1200
+  rounding_default: nearest_0.5
+  allow_direct_model_mark_assignment: false

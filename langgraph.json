@@ -1,0 +1,14 @@
+{
+  "python_version": "3.12",
+  "dependencies": ["."],
+  "graphs": {
+    "assessment_master": "./ai_engine/graphs/master_graph.py:graph",
+    "teacher_preparation": "./ai_engine/graphs/teacher_graph.py:graph",
+    "document_intelligence": "./ai_engine/graphs/document_graph.py:graph",
+    "evaluation": "./ai_engine/graphs/evaluation_graph.py:graph",
+    "retrieval": "./ai_engine/graphs/retrieval_graph.py:graph",
+    "feedback": "./ai_engine/graphs/feedback_graph.py:graph",
+    "grievance": "./ai_engine/graphs/grievance_graph.py:graph"
+  },
+  "env": ".env.example"
+}

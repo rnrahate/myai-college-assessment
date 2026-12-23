@@ -1,0 +1,53 @@
+# Provider connection definitions. No secrets: credential_env names are resolved from Settings.
+providers:
+  gemini:
+    kind: llm_http
+    base_url: "https://generativelanguage.googleapis.com/v1beta"
+    sdk: google-genai
+    credential_env: GEMINI_API_KEY
+    timeout_seconds: 60
+    max_retries: 2
+  groq:
+    kind: llm_http
+    base_url: "https://api.groq.com/openai/v1"
+    sdk: groq
+    credential_env: GROQ_API_KEY
+    timeout_seconds: 60
+    max_retries: 2
+  paddleocr_hosted:
+    kind: ocr_http
+    base_url: "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
+    sdk: httpx
+    credential_env: PADDLEOCR_ACCESS_TOKEN
+    timeout_seconds: 120
+    max_retries: 2
+  modelbest:
+    kind: ocr_http
+    base_url: "https://api.modelbest.ai/v1"
+    sdk: httpx
+    credential_env: MODELBEST_API_KEY
+    timeout_seconds: 120
+    max_retries: 2
+    notes: "Global ModelBest Document Parse API (MiniCPM-OCR-1.0). Billed in platform credits, NOT USD."
+  tavily:
+    kind: search_http
+    base_url: "https://api.tavily.com/search"
+    sdk: httpx
+    credential_env: TAVILY_API_KEY
+    timeout_seconds: 30
+    max_retries: 1
+  local:
+    kind: local_cpu
+    base_url: ""
+    sdk: sentence-transformers
+    credential_env: null
+    timeout_seconds: 120
+    max_retries: 0
+  fixture:
+    kind: offline_fixture
+    base_url: ""
+    sdk: internal
+    credential_env: null
+    timeout_seconds: 5
+    max_retries: 0
+    notes: "Deterministic, explicitly labelled offline fixtures. Blocked in production unless explicitly allowed."

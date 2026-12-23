@@ -1,0 +1,68 @@
+# MyAI College V1 - continuous verification (lint + offline test suite).
+#
+# Everything here runs offline: no provider credentials, no live AI calls, no real
+# student data. MongoDB is the only service the suite needs (tests build explicit
+# Settings against 127.0.0.1:27017 and drop their databases afterwards).
+#
+# NOT YET RUN LOCALLY: this workflow was written while Docker/GitHub runners were
+# unavailable in the workspace - treat the first run as the verification.
+
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: lint + tests (offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv (Python 3.12 pinned by the project)
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync locked dependencies
+        run: uv sync --locked
+
+      - name: Ruff
+        run: uv run ruff check .
+
+      - name: Pytest (unit / integration / security / load - offline fixtures)
+        run: uv run pytest
+        env:
+          # Belt and braces: even if a stray env var appears, no live call is allowed.
+          ALLOW_LIVE_AI_CALLS: "false"
+          ALLOW_PAID_AI_CALLS: "false"
+          ALLOW_REAL_STUDENT_DATA: "false"
+          AI_MODE: "offline_fixture"
+
+      - name: OpenAPI surface
+        run: uv run python -c "from app.main import app; n=len(app.openapi()['paths']); print(f'{n} paths'); assert n >= 40"
+
+      - name: Operational scripts import
+        run: uv run python -c "import scripts.cli, scripts.run_agentic_demo, scripts.init_database; print('scripts OK')"

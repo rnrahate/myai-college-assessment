@@ -1,0 +1,5 @@
+
+# Run from the repo root:  streamlit run streamlit_app/app.py
+streamlit>=1.69.0
+httpx>=0.29.0
+plotly>=6.0.0

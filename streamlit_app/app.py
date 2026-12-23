@@ -10,12 +10,18 @@ the logout affordance. All data flows through the centralized httpx client.
 from __future__ import annotations
 
 import contextlib
+import sys
+from pathlib import Path
 
 import streamlit as st
 
-from streamlit_app.api.gateway import get_client, logout
-from streamlit_app.components import theme
-from streamlit_app.state import session as ses
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from streamlit_app.api.gateway import get_client, logout  # noqa: E402
+from streamlit_app.components import theme  # noqa: E402
+from streamlit_app.state import session as ses  # noqa: E402
 
 st.set_page_config(
     page_title="MyAI College",

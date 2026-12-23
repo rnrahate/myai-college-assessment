@@ -2,7 +2,8 @@
 # MyAI College V1 - API / worker / scheduler image (CPU only, uv, locked dependencies).
 #
 # Build:  docker build -t myai-college:local .
-# Extras: docker build --build-arg UV_EXTRAS="embeddings streamlit" -t myai-college:local .
+# Extras: "embeddings" is on by default; --build-arg UV_EXTRAS="embeddings streamlit" adds the UI,
+#         --build-arg UV_EXTRAS="" gives a slim offline-fixture image.
 # NOTE: written while the Docker daemon was not running locally - see docs/DEPLOYMENT.md.
 
 FROM python:3.12-slim AS base
@@ -29,7 +30,7 @@ RUN apt-get update \
 # --- dependency layer (cached until pyproject.toml / uv.lock change) ---
 COPY pyproject.toml uv.lock README.md ./
 # UV_EXTRAS: space-separated optional extras ("embeddings", "streamlit", "embeddings streamlit").
-ARG UV_EXTRAS=""
+ARG UV_EXTRAS="embeddings"
 RUN uv sync --locked --no-dev --no-install-project $( [ -n "$UV_EXTRAS" ] && printf -- '--extra %s ' $UV_EXTRAS )
 
 # --- application layer ---
@@ -42,10 +43,18 @@ COPY scripts ./scripts
 COPY config ./config
 COPY langgraph.json ./
 
-RUN uv sync --locked --no-dev && uv cache clean
+# Same extras as above: `uv sync` removes any package whose extra is not requested.
+RUN uv sync --locked --no-dev $( [ -n "$UV_EXTRAS" ] && printf -- '--extra %s ' $UV_EXTRAS ) && uv cache clean
 
 # Runtime uses the virtualenv directly (no uv needed at start-up).
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" \
+    HF_HOME=/app/.cache/huggingface
+
+# Bake the embedding model in: the runtime user cannot write to /app, and start-up
+# should not depend on a download.
+RUN case " $UV_EXTRAS " in *" embeddings "*) \
+        python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('BAAI/bge-small-en-v1.5', device='cpu')" ;; \
+    esac
 
 USER app
 EXPOSE 8000

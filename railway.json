@@ -8,7 +8,7 @@
     }
   },
   "deploy": {
-    "startCommand": "uvicorn app.main:app --host 0.0.0.0 --port $PORT",
+    "startCommand": "opentelemetry-instrument uvicorn app.main:app --host 0.0.0.0 --port $PORT",
     "healthcheckPath": "/health/live",
     "healthcheckTimeout": 90,
     "restartPolicyType": "ON_FAILURE",

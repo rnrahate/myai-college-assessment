@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from opentelemetry.util.http import PARAMS_TO_REDACT
 
 from app.api import health
 from app.api.v1 import (
@@ -31,6 +32,9 @@ from app.middleware.request_context import RequestContextMiddleware
 logger = get_logger(__name__)
 
 API_PREFIX = "/api/v1"
+
+# HTTP client spans record full URLs; Baidu-signed download links carry their credential here.
+PARAMS_TO_REDACT.append("authorization")
 
 DESCRIPTION = """
 Backend API for the **MyAI College** agentic AI assessment system.

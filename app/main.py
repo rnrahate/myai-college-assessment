@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import Any
 
 from fastapi import FastAPI
@@ -64,7 +64,7 @@ def create_app(
     configure_logging(cfg.log_level, app_env=cfg.app_env)
 
     @contextlib.asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         app_settings = app.state.settings
         configure_logging(app_settings.log_level, app_env=app_settings.app_env)
         c: AppContainer | None = getattr(app.state, "container", None)
@@ -91,9 +91,33 @@ def create_app(
             dispatch_mode=app_settings.dispatch_mode,
             database=app_settings.mongodb_database,
         )
+        # Optional persistent browser session (Playwright). Fail-soft: a missing
+        # chromium install must never block API startup.
+        browser_session = None
+        try:
+            from browser_session import get_browser_session
+
+            browser_session = get_browser_session()
+            await browser_session.initialize()
+        except Exception as exc:
+            logger.warning(
+                "browser_session_unavailable",
+                error=str(exc)[:200],
+                exc_type=type(exc).__name__,
+            )
+            browser_session = None
+
         try:
             yield
         finally:
+            if browser_session is not None:
+                try:
+                    await browser_session.close()
+                except Exception as exc:
+                    logger.warning(
+                        "browser_session_shutdown_failed",
+                        exc_type=type(exc).__name__,
+                    )
             if c is not None and owns:
                 await c.shutdown()
             logger.info("api_stopped")
@@ -128,11 +152,11 @@ def create_app(
     app.state.owns_container = False
 
     # Middleware: added first = innermost. CORS must be outermost so error responses carry headers.
-    app.add_middleware(RequestContextMiddleware, max_body_bytes=int(cfg.max_upload_bytes))
+    app.add_middleware(RequestContextMiddleware, max_body_bytes=cfg.max_upload_bytes)
     app.add_middleware(
         RateLimitMiddleware,
-        login_limit=int(cfg.login_rate_limit_per_minute),
-        api_limit=int(cfg.api_rate_limit_per_minute),
+        login_limit=cfg.login_rate_limit_per_minute,
+        api_limit=cfg.api_rate_limit_per_minute,
     )
     origins = _cors_origins(cfg)
     if origins:

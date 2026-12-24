@@ -34,6 +34,9 @@ artifacts/
 langgraph_dev/
 *.log
 
+# Playwright persistent browser profile (cookies/tokens — never commit)
+browser_profile/
+
 # OS / IDE
 .DS_Store
 Thumbs.db

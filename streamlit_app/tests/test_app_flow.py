@@ -79,6 +79,14 @@ class FakeApiClient:
 
     def get(self, path: str, **kwargs: Any) -> Any:
         self.log.append(("GET", path))
+        if "/auth/ui-session/" in path:
+            # Reload persistence: a valid sid returns the stored token bundle.
+            return {
+                "access_token": "a",
+                "refresh_token": "r",
+                "expires_at": 9_999_999_999.0,
+                "user": {"id": "u1", "role": "teacher", "name": "Tina", "email": "teacher@x.invalid"},
+            }
         if path.endswith("/teacher/dashboard"):
             return TEACHER_DASH
         if path.endswith("/student/dashboard"):
@@ -325,3 +333,105 @@ def test_teacher_overview_renders_empty_state_without_error(fake_api, monkeypatc
     _run(at)
     assert not at.exception, f"page crashed: {at.exception}"
     assert "No exams yet." in _texts(at)
+
+
+# ------------------------------------------------- signed-out routing
+def _login_keys(at: AppTest) -> list[str]:
+    return [w.key for w in at.text_input]
+
+
+def test_signed_out_overview_route_shows_public_workspace(fake_api):
+    """Overview while signed out is a public workspace landing, not a login wall."""
+    at = AppTest.from_file(str(APP_PATH))
+    at.session_state["_signed_out_from"] = "teacher_overview"
+    _run(at)
+    assert not at.exception, f"page crashed: {at.exception}"
+    text = _texts(at)
+    assert "Assessment workspace" in text
+    assert "login_email" not in _login_keys(at)
+
+
+def test_signed_out_non_overview_route_shows_login(fake_api):
+    """Every other route while signed out shows the sign-in screen."""
+    at = AppTest.from_file(str(APP_PATH))
+    at.session_state["_signed_out_from"] = "teacher_exams"
+    _run(at)
+    assert not at.exception, f"page crashed: {at.exception}"
+    assert "login_email" in _login_keys(at)
+    assert "login_password" in _login_keys(at)
+
+
+def test_public_overview_sign_in_opens_login(fake_api):
+    """The public landing's Sign in button swaps to the sign-in screen."""
+    at = AppTest.from_file(str(APP_PATH))
+    at.session_state["_signed_out_from"] = "student_overview"
+    _run(at)
+    assert "login_email" not in _login_keys(at)
+    next(b for b in at.button if (b.label or "") == "Sign in").click()
+    _run(at)
+    assert "login_email" in _login_keys(at)
+
+
+def test_sign_out_from_overview_lands_on_public_workspace(fake_api):
+    """Signing out on the overview shows the public workspace (not a login wall)."""
+    at = AppTest.from_file(str(APP_PATH))
+    at.session_state[ses.AUTH_KEY] = _auth("teacher", "Tina")
+    _run(at)
+    next(b for b in at.sidebar.button if (b.label or "") == "Sign out").click()
+    _run(at)
+    assert not at.exception, f"page crashed: {at.exception}"
+    assert not at.session_state.get(ses.AUTH_KEY)
+    text = _texts(at)
+    assert "Assessment workspace" in text
+    assert "login_email" not in _login_keys(at)
+
+
+def test_sign_out_from_other_page_shows_login(fake_api, monkeypatch):
+    """Signing out away from the overview still shows the sign-in screen."""
+    import streamlit as st
+
+    monkeypatch.setattr(st, "query_params", {"page": "teacher_exams"})
+    at = AppTest.from_file(str(APP_PATH))
+    at.session_state[ses.AUTH_KEY] = _auth("teacher", "Tina")
+    _run(at)
+    next(b for b in at.sidebar.button if (b.label or "") == "Sign out").click()
+    _run(at)
+    assert "login_email" in _login_keys(at)
+
+
+# ------------------------------------------------------- reload persistence (sid)
+def test_page_reload_with_sid_restores_session(fake_api, monkeypatch):
+    """A fresh run (page reload) with a sid in the URL re-adopts the session."""
+    import streamlit as st
+
+    monkeypatch.setattr(st, "query_params", {"sid": "S" * 43})
+    at = AppTest.from_file(str(APP_PATH))
+    _run(at)
+    assert not at.exception, f"page crashed: {at.exception}"
+    assert "login_email" not in _login_keys(at)
+    auth = at.session_state.get(ses.AUTH_KEY)
+    assert auth and auth["user"]["role"] == "teacher"
+
+
+def test_reload_without_sid_still_shows_login(fake_api):
+    """No sid in the URL means no session - the login screen appears."""
+    at = AppTest.from_file(str(APP_PATH))
+    _run(at)
+    assert "login_email" in _login_keys(at)
+
+
+def test_sign_out_clears_the_sid(fake_api, monkeypatch):
+    """Signing out drops the sid from the URL so the next reload stays signed out."""
+    import streamlit as st
+
+    monkeypatch.setattr(st, "query_params", {"sid": "S" * 43})
+    at = AppTest.from_file(str(APP_PATH))
+    at.session_state[ses.AUTH_KEY] = _auth("teacher", "Tina")
+    _run(at)
+    next(b for b in at.sidebar.button if (b.label or "") == "Sign out").click()
+    _run(at)
+    assert "sid" not in st.query_params
+    assert not at.session_state.get(ses.AUTH_KEY)
+    # sign-out happened on the overview, so the public workspace shows (not login)
+    assert "Assessment workspace" in _texts(at)
+    assert "login_email" not in _login_keys(at)

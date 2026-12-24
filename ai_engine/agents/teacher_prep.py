@@ -48,10 +48,21 @@ async def select_question_paper(state: AssessmentState) -> dict[str, Any]:
 async def record_question_paper(state: AssessmentState) -> dict[str, Any]:
     deps = get_graph_deps()
     summary = dict(state.get("extraction_summary") or {})
+    unresolved = summary.get("unresolved_pages") or []
+    if unresolved:
+        message = (
+            f"Question paper: {summary.get('total_pages', 0)} page(s) processed, "
+            f"{len(unresolved)} unreadable (flagged for review); processing official answer key."
+        )
+    else:
+        message = (
+            f"Question paper extracted ({summary.get('total_pages', 0)} page(s)); "
+            "processing official answer key."
+        )
     await deps.emit(
         ev.STAGE_QUESTIONS,
         ev.STATUS_PROGRESS,
-        f"Question paper extracted ({summary.get('total_pages', 0)} page(s)); processing official answer key.",
+        message,
         completed=0,
         total=3,
     )

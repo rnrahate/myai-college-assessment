@@ -49,6 +49,70 @@ def _pick_exam(client) -> str | None:
     return str(pool[chosen]["id"])
 
 
+def _submissions_monitor(exam_id: str, client) -> None:
+    """GET /exams/{id}/submissions: who submitted, which version, original preview.
+
+    Spec §11 ("teacher monitors submissions") and §27 ("original versus OCR
+    review"): the teacher opens the byte-for-byte original the student uploaded.
+    """
+    try:
+        payload = client.get(f"/api/v1/exams/{exam_id}/submissions")
+    except ApiError as exc:
+        show_error(exc, what="submissions")
+        return
+    rows = payload.get("students") or []
+    if not rows:
+        st.caption("No enrolled students for this exam.")
+        return
+
+    st.dataframe(
+        [
+            {
+                "student": r.get("student_id"),
+                "submission": (r.get("submission") or {}).get("status") or "NOT_SUBMITTED",
+                "v": (r.get("submission") or {}).get("version") or "-",
+                "uploaded": fmt_dt((r.get("submission") or {}).get("uploaded_at")),
+                "attendance": r.get("attendance") or "-",
+                "evaluation": r.get("evaluation_status") or "-",
+                "result": r.get("result_status") or "-",
+            }
+            for r in rows
+        ],
+        width="stretch",
+        hide_index=True,
+    )
+
+    submitted = [r for r in rows if (r.get("submission") or {}).get("id")]
+    if not submitted:
+        st.caption("No submissions yet.")
+        return
+    labels = [
+        f"{r.get('student_id')} · v{(r.get('submission') or {}).get('version')}"
+        for r in submitted
+    ]
+    idx = st.selectbox(
+        "Original answer sheet", range(len(submitted)), format_func=lambda i: labels[i],
+        key="sub_preview_pick",
+    )
+    sub_id = str(submitted[idx]["submission"]["id"])
+    if st.button("Open original document", key=f"orig_{sub_id}"):
+        try:
+            data = client.get(f"/api/v1/submissions/{sub_id}/preview")
+        except ApiError as exc:
+            show_error(exc, what="original preview")
+            return
+        if isinstance(data, bytes):
+            st.download_button(
+                "Save original document",
+                data=data,
+                file_name=f"submission_{sub_id}",
+                key=f"dl_orig_{sub_id}",
+            )
+            st.success(f"Loaded {len(data) // 1024} KB - compare against the extracted answers.")
+        else:
+            st.error("Unexpected preview payload.")
+
+
 def render() -> None:
     theme.inject_css()
     theme.page_header(
@@ -77,7 +141,6 @@ def render() -> None:
         with col:
             theme.card(f'<div class="meta">{label}</div><h4 class="mono">{status.get(field, 0)}</h4>')
 
-    st.write("")
     theme.section_label("Students")
     rows = status.get("students") or []
     if rows:
@@ -99,6 +162,9 @@ def render() -> None:
         )
     else:
         theme.empty_state("No enrolled students for this exam.")
+
+    theme.section_label("Submissions monitor")
+    _submissions_monitor(exam_id, client)
 
     theme.section_label("Evaluations")
     try:

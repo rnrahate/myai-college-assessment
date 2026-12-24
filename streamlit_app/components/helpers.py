@@ -53,10 +53,11 @@ def metric(label: str, value: Any, *, delta: str | None = None) -> None:
 
 
 def empty_state(message: str) -> None:
-    """Neutral empty-state card (emoji icon; material shortcodes don't render
-    inside unsafe-allow-HTML blocks)."""
+    """Neutral empty-state row (emoji icon; material shortcodes don't render
+    inside unsafe-allow-HTML blocks). Left-aligned so it sits directly under its
+    heading instead of floating in the middle of the column."""
     st.markdown(
-        f'<div class="card warm" style="text-align:center;color:var(--text-secondary);">'
+        f'<div class="card warm empty-state">'
         f"\U0001f4e5 &nbsp;{esc(message)}</div>",
         unsafe_allow_html=True,
     )

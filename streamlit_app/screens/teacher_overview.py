@@ -10,7 +10,7 @@ import streamlit as st
 from streamlit_app.api.gateway import get_client
 from streamlit_app.components import theme
 from streamlit_app.components.charts import donut_chart
-from streamlit_app.components.helpers import esc, fmt_dt, show_error
+from streamlit_app.components.helpers import esc, fmt_dt, goto, show_error
 from streamlit_app.components.mascot import mascot, mood_for
 from streamlit_app.state import session as ses
 
@@ -60,7 +60,6 @@ def render() -> None:
             f'<div class="meta">Unread notifications</div><h4 class="mono">{esc(unread)}</h4>'
         )
 
-    st.write("")
     left, right = st.columns([3, 2], gap="medium")
 
     # ------------------------------------------------------ status distribution
@@ -85,7 +84,11 @@ def render() -> None:
                     f'<div class="meta mono">{esc(item.get("exam_id", ""))}</div>'
                     f'<div class="meta">Status: {status} · updated {fmt_dt(item.get("updated_at"))}</div>'
                 )
-                st.write("")
+                if st.button(
+                    "Open workspace", key=f"pending_ws_{item.get('exam_id')}", width="stretch"
+                ):
+                    st.session_state["selected_exam_id"] = item.get("exam_id")
+                    goto("exam_workspace")
         else:
             theme.empty_state("Nothing waiting for review.")
 
@@ -93,7 +96,7 @@ def render() -> None:
     theme.section_label("Recent exams")
     if recent:
         for item in recent:
-            cols = st.columns([5, 2, 2, 2, 1])
+            cols = st.columns([5, 2, 2, 2, 1, 2])
             with cols[0]:
                 st.markdown(f"**{esc(item.get('title') or 'Untitled')}**")
                 st.caption(f"`{esc(item.get('exam_id') or item.get('id') or '')}`")
@@ -106,6 +109,10 @@ def render() -> None:
             with cols[4]:
                 mood = mood_for(str(item.get("status") or ""))
                 mascot(mood, size=44)
+            with cols[5]:
+                if st.button("Open", key=f"recent_ws_{item.get('exam_id') or item.get('id')}"):
+                    st.session_state["selected_exam_id"] = item.get("exam_id") or item.get("id")
+                    goto("exam_workspace")
             st.divider()
     else:
         theme.empty_state("No exams yet.")

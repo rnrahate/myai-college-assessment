@@ -72,7 +72,7 @@ Streamlit console (Phase 10; needs the API above — `MYAI_API_BASE_URL` default
 `http://127.0.0.1:8000`):
 
 ```powershell
-uv run python scripts/seed_demo_data.py --local          # synthetic demo accounts (idempotent)
+uv run python -m scripts.seed_demo_data             # synthetic demo accounts (idempotent → Atlas)
 $env:MYAI_API_BASE_URL = 'http://127.0.0.1:8000'
 uv run streamlit run streamlit_app/app.py --server.port 8502   # 8501 may be occupied
 # → http://localhost:8502 · login: teacher@demo.invalid / DemoPass!12345
@@ -82,13 +82,14 @@ uv run streamlit run streamlit_app/app.py --server.port 8502   # 8501 may be occ
 
 ```powershell
 cp .env.example .env                 # Windows: Copy-Item .env.example .env
-docker compose up --build            # mongo:8 + redis:7 + api + worker + scheduler
+docker compose up --build            # Atlas (.env) + redis:7 + api + worker + scheduler
 curl http://localhost:8000/health/live
 docker compose logs -f api
 docker compose down                  # stop; add -v to wipe volumes
 ```
 
-- The stack overrides `MONGODB_URI`/`REDIS_URL` to in-network hostnames automatically.
+- `MONGODB_URI` is read from `.env` → **Atlas** (the only datastore); only `REDIS_URL`
+  is overridden to the in-network hostname automatically.
 - Default build includes the `embeddings` extra. For a slim offline-only image:
   `$env:UV_EXTRAS=""; docker compose up --build`
   (`AI_MODE=live` **requires** the embeddings extra — startup fail-fasts otherwise).
@@ -108,7 +109,7 @@ uvicorn app.main:app --port 8000
 ### First things to run (any option)
 
 ```powershell
-uv run python -m scripts.run_agentic_demo   # full offline lifecycle → "DEMO OK"
+uv run python -m scripts.run_agentic_demo   # full offline lifecycle → "DEMO OK" (myai_college_demo on Atlas)
 uv run pytest                               # 175 tests (108 backend + 67 frontend; needs local MongoDB only)
 ```
 
@@ -124,7 +125,7 @@ Secrets are `SecretStr` in code, so they never appear in logs.
 | Variable | How to acquire |
 |---|---|
 | `JWT_SECRET_KEY` | Generate yourself: `python -c "import secrets; print(secrets.token_urlsafe(64))"` (or `openssl rand -hex 32`). Any long random string; keep it secret and stable — rotating it logs everyone out. |
-| `MONGODB_URI` | **Local**: `mongodb://127.0.0.1:27017` (run `docker run -d -p 27017:27017 mongo:8.0`, or install MongoDB Community 8). **Atlas (cloud)**: [cloud.mongodb.com](https://cloud.mongodb.com) → Create free M0 cluster → Connect → Drivers → copy the `mongodb+srv://…` string (create a DB user + allow your IP first). |
+| `MONGODB_URI` | **Atlas (default/required)**: [cloud.mongodb.com](https://cloud.mongodb.com) → Create free M0 cluster → Connect → Drivers → copy the `mongodb+srv://…` string (create a DB user + allow your IP first). **Local fallback**: `mongodb://127.0.0.1:27017` (only for offline work — tests/CI always use their own throwaway local Mongo). |
 | `REDIS_URL` | **Local**: `docker run -d -p 6379:6379 redis:7-alpine` (or install Redis). **Cloud**: [Redis Cloud](https://redis.io/cloud) / Upstash free tier → connection URL. Not needed for tests/demo (inline dispatch). |
 
 ### AI providers — only for `AI_MODE=live` (gated)
@@ -192,7 +193,7 @@ uv run python -c "from app.main import app; print(len(app.openapi()['paths']))"
 uv run myai-college --help                # init-database, create-vector-index, verify-credentials,
                                           # list-models, verify-providers, seed-demo-data,
                                           # visualize-graph, run-demo, benchmark-ocr
-uv run python -m scripts.run_agentic_demo # offline end-to-end lifecycle (local MongoDB)
+uv run python -m scripts.run_agentic_demo # offline end-to-end lifecycle (myai_college_demo on Atlas)
 uv run python scripts/benchmark_ocr_providers.py --dry-run
 
 # Graph export / Studio (langgraph-cli 0.1.54 has no `dev`/`validate` command)

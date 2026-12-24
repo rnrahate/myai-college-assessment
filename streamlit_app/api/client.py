@@ -227,11 +227,24 @@ class ApiClient:
     def delete(self, path: str, **kw: Any) -> Any:
         return self.request("DELETE", path, **kw)
 
-    def upload(self, path: str, *, field: str, filename: str, payload: bytes, **kw: Any) -> Any:
-        """Multipart upload (backend contract: field name is ``file``)."""
+    def upload(
+        self,
+        path: str,
+        *,
+        field: str,
+        filename: str,
+        payload: bytes,
+        method: str = "POST",
+        **kw: Any,
+    ) -> Any:
+        """Multipart upload (backend contract: field name is ``file``).
+
+        ``method`` defaults to POST (first upload); answer-sheet replacement uses
+        PUT to match ``PUT /api/v1/submissions/{id}``.
+        """
         files = {field: (filename, payload)}
         return self.request(
-            "POST",
+            method,
             path,
             files=files,
             timeout=config.UPLOAD_TIMEOUT,

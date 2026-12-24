@@ -84,6 +84,41 @@ def _max_possible_marks(questions: list[dict[str, Any]]) -> float:
     return round(mandatory + sum(groups.values()), 4)
 
 
+_ANSWER_KEY_HINTS = ("answer key", "answer_key", "marking scheme", "model answer", "solutions")
+
+
+def _diagnose_missing_questions(qp_text: str) -> tuple[str, str]:
+    """Explain WHY zero questions were extracted: (message, diagnosis kind).
+
+    Three real-world cases: no readable text (bad scan), content that reads like an
+    answer key/solutions sheet (wrong document in the question-paper slot), and
+    readable text without numbered questions (e.g. a random screenshot). The
+    message is surfaced verbatim in the job timeline and in ``validation_warnings``.
+    """
+    text = qp_text.strip()
+    if not text:
+        return (
+            "0 questions extracted: no readable text was found in the uploaded file. "
+            "It may be a blank or low-quality scan, or not a question paper at all - "
+            "re-upload a clear PDF/image with numbered questions, then start preparation again.",
+            "no_text",
+        )
+    lowered = text.lower()
+    if any(hint in lowered for hint in _ANSWER_KEY_HINTS):
+        return (
+            "0 questions extracted: the uploaded file looks like an answer key or solution sheet, "
+            "not a question paper. Upload the question paper (with numbered questions) in the "
+            "question-paper slot and keep answers in the answer-key slot, then start preparation again.",
+            "answer_key_detected",
+        )
+    return (
+        f"0 questions extracted from {len(text)} characters of readable text: no numbered-question "
+        "patterns (like '1.' or 'Q1') were found. The file may not be a question paper - upload the "
+        "correct document or add question numbers, then start preparation again.",
+        "no_numbered_questions",
+    )
+
+
 async def format_questions(state: AssessmentState) -> dict[str, Any]:
     """Teacher preparation: parse question paper, merge official answer key, persist versioned questions."""
     deps = get_graph_deps()
@@ -140,12 +175,37 @@ async def format_questions(state: AssessmentState) -> dict[str, Any]:
             logger.warning("formatting_provider_error", exc_type=type(exc).__name__)
 
     if not candidates:
+        message, diagnosis = _diagnose_missing_questions(qp_text)
+        warnings.append(message)
+        # Persist before raising: the job fails, so the post-success warning write
+        # below is unreachable - without this the teacher would see nothing.
+        await c.exams.update_fields(exam_id, {"validation_warnings": warnings[:50]}, deps.clock.now())
+        await deps.emit(
+            ev.STAGE_QUESTIONS,
+            ev.STATUS_FAILED,
+            message,
+            completed=0,
+            total=0,
+            terminal=True,
+            flags=warnings[:5],
+        )
         raise ValidationAppError(
-            "No numbered questions could be extracted from the question paper. Upload a clearer document or correct the paper.",
-            details={"question_paper_document_id": state.get("question_paper_document_id")},
+            message,
+            code="QUESTIONS_NOT_EXTRACTED",
+            details={
+                "question_paper_document_id": state.get("question_paper_document_id"),
+                "diagnosis": diagnosis,
+                "extracted_chars": len(qp_text),
+                "answer_key_chars": len(ak_text),
+            },
         )
 
     answers = parse_answer_key_text(ak_text) if ak_text.strip() else {}
+    if ak_text.strip() and not answers:
+        warnings.append(
+            "answer key: no answers matched any question number - the uploaded answer key may not "
+            "be in 'number. answer' format, or may not be an answer key at all (document-type check)"
+        )
     items: list[dict[str, Any]] = []
     seen: set[str] = set()
     for q in candidates:

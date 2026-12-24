@@ -10,7 +10,8 @@ from typing import Any
 
 from app.core.config import Settings
 
-# Local development MongoDB used by the offline demo and smoke tests.
+# MongoDB used ONLY by the scripts' explicit `--local` opt-in flag. Every default
+# path targets the configured MONGODB_URI (Atlas, read from .env) instead.
 LOCAL_MONGO_URI = "mongodb://127.0.0.1:27017"
 
 

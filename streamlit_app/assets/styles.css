@@ -81,8 +81,8 @@ p, li, div {
 /* ------------------------------------------------------------ page grid */
 .page-header {
   border-bottom: 1px solid var(--border);
-  padding-bottom: var(--space-3);
-  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 .page-header .eyebrow {
@@ -106,7 +106,7 @@ p, li, div {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-secondary);
-  margin-top: var(--space-4);
+  margin-top: var(--space-3);
   margin-bottom: var(--space-2);
   border-bottom: 1px solid var(--border);
   padding-bottom: var(--space-1);
@@ -132,6 +132,15 @@ p, li, div {
 .card .meta {
   color: var(--text-secondary);
   font-size: 0.8125rem;
+}
+
+/* Empty states: compact, left-aligned rows under their section heading. */
+.card.empty-state {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
 }
 
 /* --------------------------------------------------------------- badges */
@@ -348,6 +357,19 @@ div[data-testid="stExpander"] {
   border: 0;
   border-top: 1px solid var(--border);
   margin: var(--space-4) 0;
+}
+
+/* st.divider(): keep list separators on the 8px rhythm instead of the default
+   block margins (selector names cover both Streamlit testid generations). */
+[data-testid="stDivider"],
+[data-testid="stHorizontalRule"] {
+  margin-top: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+[data-testid="stDivider"] hr,
+[data-testid="stHorizontalRule"] hr {
+  margin: 0;
 }
 
 /* ------------------------------------------------------- reduced motion */

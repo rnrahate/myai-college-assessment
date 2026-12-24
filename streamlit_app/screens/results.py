@@ -17,6 +17,7 @@ from streamlit_app.components import theme
 from streamlit_app.components.charts import score_distribution
 from streamlit_app.components.helpers import esc, fmt_dt, show_error
 from streamlit_app.components.mascot import mascot
+from streamlit_app.state import session as ses
 
 
 def _pick_exam(client) -> tuple[str | None, dict]:
@@ -84,6 +85,7 @@ def _results_tab(exam_id: str, exam: dict, client) -> None:
                     json={"confirm": True, "notes": notes.strip()},
                 )
                 mascot("celebrate", size=64, caption="Results declared - students notified.")
+                ses.set_flash("Results declared - students notified.", kind="success")
                 st.rerun()
             except ApiError as exc:
                 show_error(exc, what="declaration")

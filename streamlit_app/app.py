@@ -32,6 +32,44 @@ st.set_page_config(
 
 theme.inject_css()
 
+# Signed-out routing: the workspace overview is a public landing page; every other
+# route requires a session and shows the sign-in screen.
+_PUBLIC_URL_PATHS = frozenset({"teacher_overview", "student_overview"})
+_LAST_ROUTE_KEY = "_signed_out_from"
+_SHOW_LOGIN_KEY = "_show_login"
+
+
+def _current_route() -> str:
+    """The ``st.Page`` url_path addressed by the URL (``""`` when absent)."""
+    return str(st.query_params.get("page") or "").strip()
+
+
+def _logged_out_route() -> str:
+    """Route to evaluate while signed out: URL first, then where sign-out happened."""
+    return _current_route() or str(st.session_state.get(_LAST_ROUTE_KEY) or "")
+
+
+def _restore_ui_session() -> None:
+    """Reload survival: re-adopt the server-side token bundle for the URL's sid.
+
+    The browser only ever holds an opaque sid; the bundle itself lives in Redis
+    behind GET /auth/ui-session/{sid} (TTL-bound). A 404 (expired/revoked) clears
+    the sid so we stop probing; transport errors keep the sid for the next run.
+    """
+    sid = ses.current_sid()
+    if not sid or ses.is_authenticated():
+        return
+    try:
+        bundle = get_client().get(f"/api/v1/auth/ui-session/{sid}")
+    except Exception as exc:  # restore is strictly best-effort
+        from streamlit_app.api.client import ApiError
+
+        if isinstance(exc, ApiError) and exc.status_code == 404:
+            ses.clear_sid()
+        return
+    if isinstance(bundle, dict) and bundle.get("access_token"):
+        ses.restore_auth(bundle)
+
 
 def _render_flash() -> None:
     """Show any queued one-shot message (login errors, session expiry...)."""
@@ -56,11 +94,47 @@ def _login_gate() -> None:
     left, right = st.columns([3, 2], gap="large")
     with left:
         render_login()
+        if st.button("← View workspace overview", key="back_to_overview"):
+            st.session_state[_LAST_ROUTE_KEY] = "teacher_overview"
+            st.session_state.pop(_SHOW_LOGIN_KEY, None)
+            st.query_params["page"] = "teacher_overview"
+            st.rerun()
     with right:
         from streamlit_app.components.mascot import mascot
 
-        st.write("")
-        st.write("")
+        mascot("idle", size=150, caption="MyAI - your assessment assistant")
+
+
+def _public_overview() -> None:
+    """Logged-out landing: what this workspace does for each role + sign-in CTA."""
+    from streamlit_app.components.mascot import mascot
+    from streamlit_app.screens.login import connection_hint
+
+    theme.page_header(
+        "MyAI College",
+        "Assessment workspace",
+        "Agentic AI assessment - from question paper to declared results.",
+    )
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        theme.section_label("For teachers")
+        st.markdown(
+            "- Create exam drafts, upload the question paper and answer key\n"
+            "- AI preparation (OCR + extraction) against a rubric you approve\n"
+            "- Exams open and close on schedule; AI evaluation with your review\n"
+            "- Declare results and handle grievances in one place"
+        )
+        theme.section_label("For students")
+        st.markdown(
+            "- See open and upcoming exams for your enrolled classes\n"
+            "- Upload answer sheets and watch processing live\n"
+            "- Get declared results with feedback and raise grievances"
+        )
+        if st.button("Sign in", type="primary", key="public_sign_in", width="stretch"):
+            st.session_state[_SHOW_LOGIN_KEY] = True
+            st.rerun()
+        connection_hint()
+    with right:
         mascot("idle", size=150, caption="MyAI - your assessment assistant")
 
 
@@ -172,6 +246,9 @@ def _sidebar(role: str, name: str) -> None:
         st.caption("Assessment console")
         st.divider()
         if st.button("Sign out", width="stretch", key="logout_btn"):
+            # Remember where sign-out happened so the signed-out route decides
+            # between the public overview and the sign-in screen.
+            st.session_state[_LAST_ROUTE_KEY] = _current_route() or f"{role}_overview"
             logout()
             ses.set_flash("Signed out.", kind="success")
             st.rerun()
@@ -180,11 +257,21 @@ def _sidebar(role: str, name: str) -> None:
 
 def main() -> None:
     _render_flash()
+    if not ses.is_authenticated():
+        _restore_ui_session()
     ses.ensure_fresh_session()
 
     if not ses.is_authenticated():
-        _login_gate()
+        route = _logged_out_route()
+        if route in _PUBLIC_URL_PATHS and not st.session_state.get(_SHOW_LOGIN_KEY):
+            _public_overview()
+        else:
+            _login_gate()
         return
+
+    # Signed-in runs start from a clean signed-out routing state.
+    st.session_state.pop(_SHOW_LOGIN_KEY, None)
+    st.session_state.pop(_LAST_ROUTE_KEY, None)
 
     role = ses.role()
     name = ses.user_name()

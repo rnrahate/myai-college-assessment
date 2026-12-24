@@ -18,6 +18,7 @@ from streamlit_app.components import theme
 from streamlit_app.components.helpers import fmt_dt, show_error
 from streamlit_app.components.mascot import mascot
 from streamlit_app.config import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_MB
+from streamlit_app.state import session as ses
 
 PROCESSING_JOB_STATUSES = {"PENDING", "RUNNING", "RETRY"}
 
@@ -74,6 +75,14 @@ def _paper_preview(exam: dict, client) -> None:
     if not exam.get("has_question_paper"):
         st.info("The question paper is not available for this exam yet.")
         return
+    # Backend serves the paper only while the exam is OPEN and before the deadline,
+    # so the control is hidden outside that window instead of erroring on click.
+    if str(exam.get("status")) != "OPEN":
+        st.info(
+            f"The question paper opens with the exam on {fmt_dt(exam.get('opens_at'))} "
+            f"(status `{exam.get('status')}`)."
+        )
+        return
     if st.button("Open question paper", key=f"paper_{exam['id']}"):
         try:
             data = client.get(f"/api/v1/exams/{exam['id']}/question-paper")
@@ -108,6 +117,12 @@ def _upload_widget(key: str) -> tuple[bytes, str] | None:
 
 def _first_upload(exam: dict, client) -> None:
     st.subheader("Upload your answer sheet")
+    if str(exam.get("status")) != "OPEN":
+        st.info(
+            f"Uploads open when the exam starts on {fmt_dt(exam.get('opens_at'))} "
+            f"(status `{exam.get('status')}`)."
+        )
+        return
     st.caption(
         "Your first upload creates your submission. Before the deadline you may replace it - "
         "only the LATEST valid submission is evaluated."
@@ -129,6 +144,9 @@ def _first_upload(exam: dict, client) -> None:
                 show_error(exc, what="submission")
                 return
         mascot("celebrate", size=72, caption="Submitted - evaluation will start automatically.")
+        ses.set_flash(
+            "Answer sheet submitted - evaluation will start automatically.", kind="success"
+        )
         st.rerun()
 
 
@@ -156,6 +174,25 @@ def _submission_panel(exam: dict, client) -> None:
         "Replacing it creates a new version and supersedes the previous one."
     )
 
+    # ------------------------------------------------------- original document
+    # Spec §12: the student can always re-open the exact file they uploaded.
+    if st.button("Preview my original answer sheet", key=f"orig_prev_{submission_id}"):
+        try:
+            data = client.get(f"/api/v1/submissions/{submission_id}/preview")
+        except ApiError as exc:
+            show_error(exc, what="original preview")
+        else:
+            if isinstance(data, bytes):
+                st.download_button(
+                    "Save my original answer sheet",
+                    data=data,
+                    file_name=f"my_submission_{submission_id}",
+                    key=f"dl_mine_{submission_id}",
+                )
+                st.success(f"Loaded your original upload ({len(data) // 1024} KB).")
+            else:
+                st.error("Unexpected preview payload.")
+
     # ------------------------------------------------------ replace (before deadline)
     if state.get("can_replace"):
         with st.expander("Replace my answer sheet (before deadline)"):
@@ -169,6 +206,7 @@ def _submission_panel(exam: dict, client) -> None:
                             field="file",
                             filename=filename,
                             payload=payload,
+                            method="PUT",
                         )
                     except ApiError as exc:
                         show_error(exc, what="replacement")

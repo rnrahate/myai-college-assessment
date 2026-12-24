@@ -8,6 +8,10 @@ buttons.
 
 from __future__ import annotations
 
+import time
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as dtime
+
 import streamlit as st
 
 from streamlit_app.api.client import ApiError
@@ -18,6 +22,49 @@ from streamlit_app.config import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_MB
 from streamlit_app.state import session as ses
 
 EXAM_EDITABLE = {"title", "exam_type", "instructions", "opens_at", "deadline_at", "grievance_deadline_at"}
+
+_TAB_CACHE_KEY = "ws_tab_cache"
+_TAB_TTL_SECONDS = 8.0
+
+
+def _tab_get(client, path: str, *, ttl: float = _TAB_TTL_SECONDS):
+    """Session-scoped TTL cache for read-only workspace GETs.
+
+    Every widget interaction reruns the script; without this each rerun refires
+    the exam/jobs/questions/rubrics/audit GETs (the request storm visible in the
+    API log). Keys include the user id so a logout/login in the same browser
+    session never serves another user's data. Mutating actions call
+    :func:`_tab_cache_clear` so fresh state shows immediately.
+    """
+    cache: dict = st.session_state.setdefault(_TAB_CACHE_KEY, {})
+    key = f"{ses.user_id() or '?'}|{path}"
+    now = time.monotonic()
+    hit = cache.get(key)
+    if hit is not None and now - hit[0] < ttl:
+        return hit[1]
+    data = client.get(path)
+    cache[key] = (now, data)
+    return data
+
+
+def _tab_cache_clear() -> None:
+    st.session_state.pop(_TAB_CACHE_KEY, None)
+
+
+def _dt_parts(value: str | None) -> tuple[date, dtime]:
+    """Split an ISO timestamp into (date, time) for the schedule form.
+
+    Aware timestamps are normalised to UTC and stripped (the console's create
+    form also submits naive UTC ISO strings). Falls back to tomorrow 09:00.
+    """
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(UTC).replace(tzinfo=None)
+        return parsed.date(), parsed.time()
+    except (TypeError, ValueError):
+        base = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=1)
+        return base.date(), dtime(9, 0)
 
 
 def render() -> None:
@@ -32,7 +79,7 @@ def render() -> None:
 
     client = get_client()
     try:
-        exam = client.get(f"/api/v1/exams/{exam_id}")
+        exam = _tab_get(client, f"/api/v1/exams/{exam_id}")
     except Exception as exc:
         show_error(exc, what="exam")
         return
@@ -43,13 +90,20 @@ def render() -> None:
         title,
         f"`{exam.get('id')}` · {exam.get('exam_type')} · created {fmt_dt(exam.get('created_at'))}",
     )
+    status = str(exam.get("status"))
     c1, c2 = st.columns([4, 1])
     with c1:
-        theme.badge(str(exam.get("status")), str(exam.get("status")))
+        theme.badge(status, status)
         st.caption(
             f"Opens {fmt_dt(exam.get('opens_at'))} → deadline {fmt_dt(exam.get('deadline_at'))} "
             f"→ grievance ends {fmt_dt(exam.get('grievance_deadline_at'))}"
         )
+        if status in {"DRAFT", "PREPARING"}:
+            st.caption(
+                "🔒 **Not visible to students yet** — the exam appears in the student portal once it "
+                "reaches `READY` (upload both documents → preparation → approve rubric); the paper "
+                "itself becomes downloadable once the scheduler opens it."
+            )
     with c2:
         if st.button("← All exams"):
             goto("teacher_exams")
@@ -98,22 +152,109 @@ def _details_tab(exam: dict, client) -> None:
         theme.section_label("Edit (before opening)")
         if str(exam.get("status")) != "DRAFT":
             st.caption("Metadata edits are only allowed while the exam is DRAFT.")
+        else:
+            _edit_form(exam, client)
+
+    _lifecycle_section(exam, client)
+
+
+def _edit_form(exam: dict, client) -> None:
+    with st.form(f"edit_{exam['id']}"):
+        title = st.text_input("Title", value=exam.get("title", ""), max_chars=200)
+        exam_type = st.text_input("Type", value=exam.get("exam_type", ""), max_chars=40)
+        instructions = st.text_area(
+            "Instructions", value=exam.get("instructions", ""), max_chars=5000, height=100
+        )
+        st.caption("Schedule - the backend opens/closes the exam automatically on these times.")
+        open_parts = _dt_parts(exam.get("opens_at"))
+        dead_parts = _dt_parts(exam.get("deadline_at"))
+        griev_parts = _dt_parts(exam.get("grievance_deadline_at"))
+        s1, s2, s3 = st.columns(3)
+        with s1:
+            opens_date = st.date_input("Opens (date)", value=open_parts[0], key="e_open_d")
+            opens_time = st.time_input("Opens (time)", value=open_parts[1], key="e_open_t")
+        with s2:
+            dead_date = st.date_input("Deadline (date)", value=dead_parts[0], key="e_dead_d")
+            dead_time = st.time_input("Deadline (time)", value=dead_parts[1], key="e_dead_t")
+        with s3:
+            griev_date = st.date_input("Grievance end (date)", value=griev_parts[0], key="e_griev_d")
+            griev_time = st.time_input("Grievance end (time)", value=griev_parts[1], key="e_griev_t")
+        tavily_on = st.checkbox(
+            "Allow Tavily web search during evaluation",
+            value=bool(exam.get("tavily_enabled")),
+            key="e_tavily",
+            help="Teacher-enabled per exam; off by default (conditional Tavily).",
+        )
+        saved = st.form_submit_button("Save changes", type="primary")
+    if saved:
+        body = {"title": title.strip(), "exam_type": exam_type.strip(), "instructions": instructions}
+        opens_at = datetime.combine(opens_date, opens_time)
+        deadline_at = datetime.combine(dead_date, dead_time)
+        grievance_at = datetime.combine(griev_date, griev_time)
+        if not opens_at < deadline_at < grievance_at:
+            st.error("Dates must satisfy opens < deadline < grievance end.")
             return
-        with st.form(f"edit_{exam['id']}"):
-            title = st.text_input("Title", value=exam.get("title", ""), max_chars=200)
-            exam_type = st.text_input("Type", value=exam.get("exam_type", ""), max_chars=40)
-            instructions = st.text_area(
-                "Instructions", value=exam.get("instructions", ""), max_chars=5000, height=100
+        body.update(
+            {
+                "opens_at": opens_at.isoformat(),
+                "deadline_at": deadline_at.isoformat(),
+                "grievance_deadline_at": grievance_at.isoformat(),
+                "tavily_enabled": tavily_on,
+            }
+        )
+        try:
+            client.patch(f"/api/v1/exams/{exam['id']}", json=body)
+            _tab_cache_clear()
+            ses.set_flash("Details and schedule saved.", kind="success")
+            st.rerun()
+        except ApiError as exc:
+            show_error(exc, what="save")
+
+
+def _lifecycle_section(exam: dict, client) -> None:
+    """Archive after the grievance window (spec §24) + immutable audit trail (§11)."""
+    exam_id = exam["id"]
+    status = str(exam.get("status"))
+    theme.section_label("Lifecycle & audit")
+    if status == "GRIEVANCE_PERIOD":
+        with st.expander("Archive exam (after the grievance window)"):
+            st.caption(
+                "Archiving purges raw files, knowledge chunks and checkpoints while "
+                "retaining results and audit history. Requires no open grievances."
             )
-            saved = st.form_submit_button("Save changes", type="primary")
-        if saved:
-            body = {"title": title.strip(), "exam_type": exam_type.strip(), "instructions": instructions}
-            try:
-                client.patch(f"/api/v1/exams/{exam['id']}", json=body)
-                st.toast("Saved.")
-                st.rerun()
-            except ApiError as exc:
-                show_error(exc, what="save")
+            notes = st.text_area(
+                "Archive notes (optional)", max_chars=2000, height=80, key="arch_notes"
+            )
+            confirm = st.checkbox(
+                "I confirm this exam is final and its grievance window has closed"
+            )
+            if st.button("Archive exam", type="primary", disabled=not confirm, key="arch_btn"):
+                try:
+                    client.post(
+                        f"/api/v1/exams/{exam_id}/archive",
+                        json={"confirm": True, "notes": notes.strip()},
+                    )
+                    _tab_cache_clear()
+                    ses.set_flash("Exam archived - results and audit history retained.", kind="success")
+                    st.rerun()
+                except ApiError as exc:
+                    show_error(exc, what="archive")
+    else:
+        st.caption(f"Archiving becomes available in `GRIEVANCE_PERIOD` (current: `{status}`).")
+
+    with st.expander("Audit trail (immutable)"):
+        try:
+            logs = _tab_get(client, f"/api/v1/exams/{exam_id}/audit-logs")
+        except ApiError as exc:
+            show_error(exc, what="audit logs")
+            logs = []
+        if not logs:
+            st.caption("No audit records yet.")
+        for entry in logs:
+            st.markdown(
+                f"- `{fmt_dt(entry.get('timestamp'))}` · **{esc(entry.get('action') or '')}** · "
+                f"{esc(entry.get('actor_role') or '-')} `{esc(entry.get('actor_id') or '')}`"
+            )
 
 
 # ------------------------------------------------------------------- documents
@@ -179,6 +320,7 @@ def _upload_block(exam: dict, client, *, kind: str, endpoint: str, editable: boo
             except ApiError as exc:
                 show_error(exc, what="upload")
                 return
+        _tab_cache_clear()
         st.toast("Uploaded.")
         st.rerun()
 
@@ -203,13 +345,14 @@ def _processing_tab(exam: dict, client) -> None:
                 from streamlit_app.api import streaming
 
                 streaming.reset(str(job["id"]))
+            _tab_cache_clear()
             st.toast("Preparation started.")
             st.rerun()
         except ApiError as exc:
             show_error(exc, what="preparation")
 
     try:
-        jobs = client.get(f"/api/v1/exams/{exam_id}/jobs")
+        jobs = _tab_get(client, f"/api/v1/exams/{exam_id}/jobs")
     except ApiError as exc:
         show_error(exc, what="job list")
         jobs = []
@@ -228,7 +371,7 @@ def _processing_tab(exam: dict, client) -> None:
 # ------------------------------------------------------------------- questions
 def _questions_tab(exam: dict, client) -> None:
     try:
-        payload = client.get(f"/api/v1/exams/{exam['id']}/questions")
+        payload = _tab_get(client, f"/api/v1/exams/{exam['id']}/questions")
     except ApiError as exc:
         show_error(exc, what="questions")
         return
@@ -278,6 +421,7 @@ def _questions_tab(exam: dict, client) -> None:
             }
             try:
                 client.post(f"/api/v1/exams/{exam['id']}/questions/correct", json=body)
+                _tab_cache_clear()
                 st.toast("Question updated - new version created.")
                 st.rerun()
             except ApiError as exc:
@@ -287,7 +431,7 @@ def _questions_tab(exam: dict, client) -> None:
 # --------------------------------------------------------------------- rubrics
 def _rubrics_tab(exam: dict, client) -> None:
     try:
-        payload = client.get(f"/api/v1/exams/{exam['id']}/rubrics")
+        payload = _tab_get(client, f"/api/v1/exams/{exam['id']}/rubrics")
     except ApiError as exc:
         show_error(exc, what="rubrics")
         return
@@ -322,6 +466,7 @@ def _rubrics_tab(exam: dict, client) -> None:
                 client.post(
                     f"/api/v1/rubrics/{rubric['id']}/approve", json={"notes": "Approved from console."}
                 )
+                _tab_cache_clear()
                 st.toast("Rubric approved.")
                 st.rerun()
             except ApiError as exc:
@@ -350,6 +495,7 @@ def _rubrics_tab(exam: dict, client) -> None:
         if st.button("Save notes", key="save_notes"):
             try:
                 client.patch(f"/api/v1/rubrics/{rubric['id']}", json={"notes": notes})
+                _tab_cache_clear()
                 st.toast("Notes saved.")
             except ApiError as exc:
                 show_error(exc, what="notes")

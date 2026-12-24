@@ -3,8 +3,11 @@
 #   cp .env.example .env        # once (never commit .env)
 #   docker compose up --build
 #
-# Services: MongoDB 8 (authoritative store) · Redis 7 (Taskiq dispatch channel) ·
+# Services: MongoDB Atlas (MONGODB_URI from .env) · Redis 7 (Taskiq dispatch channel) ·
 # API · worker (Taskiq) · scheduler (Taskiq, MUST stay a singleton).
+#
+# The stack reads MONGODB_URI from .env - point it at your Atlas cluster. Redis is
+# the only in-network override (it is not MongoDB).
 #
 # NOTE: written while the Docker daemon was not running locally - see docs/DEPLOYMENT.md
 # for what was and was not verified.
@@ -25,28 +28,14 @@ x-app: &app
     - path: .env
       required: false
   # Compose network names override the .env values so services reach each other.
+  # REDIS_URL is in-network; MONGODB_URI is NOT overridden - it comes from .env (Atlas).
   environment:
-    MONGODB_URI: mongodb://mongo:27017/myai_college
     REDIS_URL: redis://redis:6379/0
   depends_on:
-    mongo:
-      condition: service_healthy
     redis:
       condition: service_healthy
 
 services:
-  mongo:
-    image: mongo:8.0
-    restart: unless-stopped
-    volumes:
-      - mongo_data:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 20s
-
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -96,5 +85,4 @@ services:
       replicas: 1
 
 volumes:
-  mongo_data:
   redis_data:

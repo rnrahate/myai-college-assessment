@@ -34,7 +34,9 @@ ALL_STATUSES: list[str] = [
 
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     DRAFT: {PREPARING},
-    PREPARING: {READY},
+    # DRAFT is a recovery path: a terminal preparation failure returns the exam to
+    # draft so the teacher can fix the document and retry (never stuck in PREPARING).
+    PREPARING: {READY, DRAFT},
     READY: {OPEN},
     OPEN: {CLOSED},
     CLOSED: {EVALUATING},

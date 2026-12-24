@@ -19,6 +19,7 @@ from app.core.exceptions import (
     NotFoundError,
     ValidationAppError,
 )
+from app.core.ids import new_id
 from app.core.logging import get_logger
 from app.domain import lifecycle as lc
 from app.services.access import ensure_teacher_owns_exam, get_exam_for_user, user_id
@@ -164,13 +165,26 @@ async def start_preparation(c: Any, exam_id: str, user: dict[str, Any]) -> tuple
         exam_id=exam_id,
         job_type="teacher_preparation",
         ref_id=exam_id,
-        idempotency_key=f"teacher_prep:{exam_id}",
+        # Per-start key: after a terminal failure the exam rolls back to DRAFT
+        # (see ai_engine.jobs.handlers._recover_failed_preparation), and the next
+        # start must create a fresh job instead of resurrecting the dead one.
+        # Concurrent starts are already serialized by the DRAFT->PREPARING transition.
+        idempotency_key=f"teacher_prep:{exam_id}:{new_id('run')}",
         created_by=user_id(user),
         payload={"exam_id": exam_id},
         now=now,
         workflow_id=f"teacher:{exam_id}",
     )
     await c.exams.update_fields(exam_id, {"preparation_job_id": job["id"]}, now)
+    # A fresh preparation must not resume a previous run's checkpoint: the thread id
+    # is deterministic (teacher:{exam_id}), so without this purge a re-preparation
+    # after a replacement upload would re-run format_questions against the OLD
+    # extraction. Retries of the SAME job still resume normally (purge happens only here).
+    try:
+        for name in _CHECKPOINT_COLLECTIONS:
+            await c.mongo.checkpoint_db[name].delete_many({"thread_id": f"teacher:{exam_id}"})
+    except Exception as exc:  # cleanup is fail-soft, mirroring _purge_exam_artifacts
+        logger.warning("preparation_checkpoint_cleanup_failed", exam_id=exam_id, exc_type=type(exc).__name__)
     await dispatch_job(c, job)
     fresh_exam = await c.exams.get(exam_id) or updated
     fresh_job = await c.jobs.get(job["id"]) or job

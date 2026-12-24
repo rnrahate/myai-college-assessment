@@ -181,6 +181,27 @@ def test_upload_uses_file_field_and_long_timeout(make_client, handler_box):
     assert "multipart/form-data" in seen["content_type"]
 
 
+def test_upload_defaults_to_post_and_supports_put(make_client, handler_box):
+    """Answer-sheet replacement must PUT (backend route is PUT-only)."""
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.method)
+        return json_response(200, {"id": "s1"})
+
+    handler_box["handler"] = handler
+    client = make_client()
+    client.upload("/api/v1/exams/e1/submissions", field="file", filename="a.pdf", payload=b"%PDF")
+    client.upload(
+        "/api/v1/submissions/s1",
+        field="file",
+        filename="a.pdf",
+        payload=b"%PDF",
+        method="PUT",
+    )
+    assert seen == ["POST", "PUT"]
+
+
 def test_login_and_logout_shapes(make_client, handler_box):
     seen: list[tuple[str, str]] = []
 

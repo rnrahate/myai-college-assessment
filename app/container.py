@@ -57,6 +57,7 @@ from infrastructure.mongodb.client import Mongo
 from infrastructure.mongodb.indexes import init_database
 from infrastructure.observability.tracing import Observability
 from infrastructure.redis.bus import ProgressBus
+from infrastructure.redis.sessions import UISessionStore
 
 logger = get_logger(__name__)
 
@@ -119,6 +120,12 @@ class AppContainer:
         self.ocr = OcrGateway(settings, tracker=self.artifacts)
         self.embeddings = build_embedding_backend(settings)
         self.bus = bus
+        # Browser console sessions (sid -> token bundle) live in Redis with a
+        # sliding TTL tied to the refresh-token lifetime; see infrastructure/redis/sessions.py.
+        self.ui_sessions = UISessionStore(
+            settings.redis_url,
+            ttl_seconds=settings.refresh_token_expire_days * 86400,
+        )
         self.events = ProgressPublisher(self.progress, bus=bus, clock=self.clock)
         self.observability = Observability(settings)
 
@@ -171,6 +178,8 @@ class AppContainer:
         if self.bus is not None:
             with contextlib.suppress(Exception):
                 await self.bus.close()
+        with contextlib.suppress(Exception):
+            await self.ui_sessions.close()
         with contextlib.suppress(Exception):
             self.observability.flush()
         with contextlib.suppress(Exception):

@@ -64,7 +64,6 @@ def render() -> None:
     for exam in exams:
         _exam_row(exam, client)
 
-    st.write("")
     theme.section_label("Create a new exam")
     _create_form(client)
 
@@ -173,6 +172,14 @@ def _create_form(client) -> None:
             gt = st.time_input("Grievance end (time)", value=time(23, 59), key="c_griev_t")
 
         instructions = st.text_area("Instructions", max_chars=5000, height=80)
+        allow_tavily = st.checkbox(
+            "Allow Tavily web search during evaluation",
+            value=False,
+            help=(
+                "Teacher-enabled per exam (spec: conditional Tavily). Off by default; "
+                "when on, the evaluator may consult authoritative web sources."
+            ),
+        )
         submitted = st.form_submit_button("Create draft exam", type="primary")
 
     if not submitted:
@@ -198,6 +205,7 @@ def _create_form(client) -> None:
         "opens_at": opens_at.isoformat(),
         "deadline_at": deadline_at.isoformat(),
         "grievance_deadline_at": grievance_at.isoformat(),
+        "policy": {"allow_tavily": allow_tavily},
     }
     try:
         exam = client.post("/api/v1/exams", json=body)

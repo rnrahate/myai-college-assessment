@@ -28,7 +28,7 @@ def render_login() -> None:
         submitted = st.form_submit_button("Sign in", width="stretch", type="primary")
 
     if not submitted:
-        _connection_hint()
+        connection_hint()
         return
 
     if not email.strip() or not password:
@@ -49,7 +49,7 @@ def render_login() -> None:
     st.rerun()
 
 
-def _connection_hint() -> None:
+def connection_hint() -> None:
     """Small offline indicator: ping /health/live so users know the API is reachable."""
     from streamlit_app.api.gateway import get_client
 

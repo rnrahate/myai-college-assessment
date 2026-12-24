@@ -3,10 +3,16 @@
 Tokens live only in `st.session_state` (server-side, per browser session) - never in
 URLs, never logged, never persisted to disk. The role used for navigation comes from
 the backend login/me response; the frontend never asks the user to pick a role.
+
+Reload survival: the browser keeps only an opaque ``sid`` (>=32 random chars) in the
+URL query string; the token bundle itself lives server-side in Redis behind
+``GET /auth/ui-session/{sid}`` (TTL-bound). A page reload re-adopts the bundle, so
+the console does not bounce users back to the sign-in screen.
 """
 
 from __future__ import annotations
 
+import contextlib
 import time
 from typing import Any
 
@@ -14,6 +20,7 @@ import streamlit as st
 
 AUTH_KEY = "myai_auth"
 FLASH_KEY = "myai_flash"
+SID_PARAM = "sid"
 
 # Refresh slightly before expiry so a request never races the deadline.
 EXPIRY_SKEW_SECONDS = 45.0
@@ -56,6 +63,38 @@ def update_tokens(payload: dict[str, Any]) -> None:
 
 def clear_auth() -> None:
     st.session_state.pop(AUTH_KEY, None)
+
+
+# ------------------------------------------------------------------ reload survival (sid in URL)
+def current_sid() -> str:
+    """Opaque server-side session reference from the URL (``""`` when absent)."""
+    try:
+        return str(st.query_params.get(SID_PARAM) or "").strip()
+    except Exception:
+        return ""
+
+
+def set_sid(sid: str) -> None:
+    """Best-effort: keep the sid in the URL so a reload can restore the session."""
+    with contextlib.suppress(Exception):
+        st.query_params[SID_PARAM] = sid
+
+
+def clear_sid() -> None:
+    with contextlib.suppress(Exception):
+        if SID_PARAM in st.query_params:
+            del st.query_params[SID_PARAM]
+
+
+def restore_auth(bundle: dict[str, Any]) -> None:
+    """Adopt a server-side UI session bundle (``GET /auth/ui-session/{sid}``)."""
+    st.session_state[AUTH_KEY] = {
+        "access_token": str(bundle.get("access_token") or ""),
+        "refresh_token": str(bundle.get("refresh_token") or ""),
+        "expires_at": float(bundle.get("expires_at") or 0),
+        "user": bundle.get("user") or {},
+        "obtained_at": time.time(),
+    }
 
 
 def expires_at() -> float | None:
@@ -109,6 +148,9 @@ def ensure_fresh_session() -> None:
         rescued = False
     if not rescued:
         clear_auth()
+        # Drop the reload sid too: the stored bundle is dead, so probing it again
+        # on every rerun would only replay restore -> failed refresh -> flash.
+        clear_sid()
         set_flash("Your session expired. Please sign in again.", kind="warning")
 
 
@@ -128,17 +170,22 @@ def flash(message: str, *, kind: str = "info") -> None:
 
 __all__ = [
     "AUTH_KEY",
+    "SID_PARAM",
     "clear_auth",
+    "clear_sid",
+    "current_sid",
     "ensure_fresh_session",
     "expires_at",
     "flash",
     "is_authenticated",
     "is_expired",
     "pop_flash",
+    "restore_auth",
     "role",
     "seconds_until_expiry",
     "set_auth",
     "set_flash",
+    "set_sid",
     "update_tokens",
     "user",
     "user_id",

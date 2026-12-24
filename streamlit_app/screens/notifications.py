@@ -68,7 +68,6 @@ def render() -> None:
                     st.rerun()
                 except ApiError as exc:
                     show_error(exc, what="mark read")
-        st.write("")
 
 
 __all__ = ["render"]

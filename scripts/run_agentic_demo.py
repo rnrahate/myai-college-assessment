@@ -16,13 +16,13 @@ Flow exercised:
   review pending -> declare results -> grievance raised and resolved -> audit trail.
 
 Database: isolated `myai_college_demo` database (dropped and re-created every run by
-default). Default connection is the LOCAL MongoDB; pass --atlas to use the configured
-MONGODB_URI instead.
+default - never `myai_college`). Default connection is the configured MONGODB_URI
+(Atlas, read from .env); pass --local to target a local MongoDB instead.
 
 Usage:
-    uv run python -m scripts.run_agentic_demo
-    uv run python -m scripts.run_agentic_demo --atlas       # configured MONGODB_URI
-    uv run python -m scripts.run_agentic_demo --no-trace    # disable LangSmith/Langfuse
+    uv run python -m scripts.run_agentic_demo             # configured MONGODB_URI (Atlas)
+    uv run python -m scripts.run_agentic_demo --local     # local MongoDB (explicit opt-in)
+    uv run python -m scripts.run_agentic_demo --no-trace  # disable LangSmith/Langfuse
 """
 
 from __future__ import annotations
@@ -262,12 +262,13 @@ async def _declare_with_review(c: Any, exam_id: str, teacher: dict[str, Any]) ->
 async def demo(argv: list[str] | None = None, *, container: Any | None = None) -> int:
     """Run the full synthetic lifecycle.
 
-    CLI mode (no `container`) builds its own settings/container against local MongoDB
-    (or `--atlas`). Tests pass an already-started, isolated container instead: the
-    caller's database is never dropped and never touched outside this run.
+    CLI mode (no `container`) builds its own settings/container against the configured
+    MONGODB_URI (Atlas; `--local` opts into a local MongoDB). Tests pass an
+    already-started, isolated container instead: the caller's database is never
+    dropped and never touched outside this run.
     """
     parser = argparse.ArgumentParser(description="Run the offline synthetic end-to-end agentic demo.")
-    parser.add_argument("--atlas", action="store_true", help="Use the configured MONGODB_URI instead of local MongoDB.")
+    parser.add_argument("--local", action="store_true", help="Use the local MongoDB instead of MONGODB_URI (Atlas).")
     parser.add_argument("--database", default=DEMO_DATABASE, help=f"Demo database name (default: {DEMO_DATABASE}).")
     parser.add_argument("--no-drop", action="store_true", help="Keep existing demo data instead of dropping the database.")
     parser.add_argument("--no-trace", action="store_true", help="Disable LangSmith/Langfuse export for this run.")
@@ -287,7 +288,7 @@ async def demo(argv: list[str] | None = None, *, container: Any | None = None) -
             return 1
     else:
         overrides: dict[str, Any] = {
-            "mongodb_uri": LOCAL_MONGO_URI if not args.atlas else None,
+            "mongodb_uri": LOCAL_MONGO_URI if args.local else None,
             "mongodb_database": args.database,
             # Keep graph checkpoints inside the demo namespace too: the configured
             # MONGODB_CHECKPOINT_DATABASE belongs to the real deployment.
@@ -319,7 +320,7 @@ async def demo(argv: list[str] | None = None, *, container: Any | None = None) -
             await container.mongo.ping()
         except Exception as exc:
             print(f"[error] cannot reach MongoDB at {settings.mongodb_uri.split('@')[-1]}: {type(exc).__name__}")
-            print("        start the local service (or re-run with --atlas to use MONGODB_URI).")
+            print("        check MONGODB_URI in .env (Atlas) - or pass --local and start a local MongoDB.")
             return 1
 
         if not args.no_drop:
@@ -339,7 +340,7 @@ async def demo(argv: list[str] | None = None, *, container: Any | None = None) -
         register_ocr_fixture(_sha(data), OCR_FIXTURE_PAGE2)
 
     section("MyAI College V1 - synthetic end-to-end agentic demo")
-    print(f"database:   {args.database} @ {'local MongoDB' if not args.atlas else 'configured MONGODB_URI'}")
+    print(f"database:   {args.database} @ {'local MongoDB' if args.local else 'configured MONGODB_URI (Atlas)'}")
     print(f"app_env:    {settings.app_env} (demo forces a non-production env; .env said production)")
     print(f"ai_mode:    {settings.ai_mode} (deterministic labelled fixtures - NOT live inference)")
     print(f"dispatch:   inline (single process) | clock: FixedClock from {T0.isoformat()}")

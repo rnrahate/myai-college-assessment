@@ -16,12 +16,59 @@ from ai_engine.state.assessment_state import new_state
 from ai_engine.streaming import events as ev
 from app.core.exceptions import AppError, NotFoundError, ValidationAppError
 from app.core.logging import get_logger, job_id_var, workflow_id_var
-from app.repositories.jobs import JOB_DEAD_LETTER, JOB_RETRY
+from app.repositories.jobs import JOB_DEAD_LETTER, JOB_FAILED, JOB_RETRY
 from app.services.job_service import emit_job_event
 from infrastructure.observability.metrics import METRICS
 from infrastructure.observability.tracing import get_observability
 
 logger = get_logger(__name__)
+
+
+async def _recover_failed_preparation(c: Any, job: dict[str, Any], error: dict[str, Any], now: Any) -> bool:
+    """Return a terminally failed preparation to DRAFT and notify the teacher.
+
+    Without this the exam would sit in PREPARING forever (uploads locked, no
+    Start button, hidden from students). Fail-soft: never masks the original
+    job error; returns True when the rollback happened.
+    """
+    exam_id = job.get("exam_id") or ""
+    if not exam_id:
+        return False
+    try:
+        from app.domain import lifecycle as lc
+        from app.services.lifecycle_service import notify, transition_exam
+
+        exam = await c.exams.get(exam_id)
+        if not exam or exam.get("status") != lc.PREPARING:
+            return False
+        await transition_exam(
+            c,
+            exam_id,
+            lc.DRAFT,
+            now=now,
+            allowed_from=[lc.PREPARING],
+            action="exam.preparation_failed",
+            metadata={"job_id": job.get("id"), "error_code": (error or {}).get("code")},
+        )
+        await notify(
+            c,
+            user_id=str(exam.get("created_by") or ""),
+            org_id=exam.get("org_id"),
+            notification_type="preparation_failed",
+            title="Teacher preparation failed - exam returned to draft",
+            body=(
+                (error or {}).get("message")
+                or "Question paper preparation failed."
+            ),
+            now=now,
+            dedupe_key=f"prep_failed:{job.get('id')}:{(error or {}).get('code') or 'ERR'}",
+            data={"exam_id": exam_id, "job_id": job.get("id"), "error_code": (error or {}).get("code")},
+        )
+        logger.warning("preparation_rolled_back_to_draft", exam_id=exam_id, job_id=job.get("id"), code=(error or {}).get("code"))
+        return True
+    except Exception:  # recovery must never mask the job error
+        logger.warning("preparation_recovery_failed", exam_id=exam_id, exc_info=True)
+        return False
 
 
 def _deps_for_job(c: Any, job: dict[str, Any]) -> GraphDeps:
@@ -430,6 +477,14 @@ async def execute_job(container: Any, job_id: str, *, worker_id: str = "worker")
             return {"claimed": True, "job_id": job_id, "stale": True}
         new_status = failed["status"]
         await _sync_run_status_after_failure(c, job, new_status, error_time, error)
+        recovered = False
+        if new_status in {JOB_FAILED, JOB_DEAD_LETTER} and job.get("type") == "teacher_preparation":
+            recovered = await _recover_failed_preparation(c, job, error, error_time)
+        recovery_note = (
+            " Exam returned to DRAFT - fix the document and start preparation again."
+            if recovered
+            else ""
+        )
         if new_status == JOB_RETRY:
             await emit_job_event(
                 c,
@@ -450,7 +505,7 @@ async def execute_job(container: Any, job_id: str, *, worker_id: str = "worker")
                 failed,
                 stage=ev.STAGE_JOB,
                 status=ev.STATUS_DEAD_LETTER,
-                message=f"Job exhausted its retry budget ({code}).",
+                message=f"Job exhausted its retry budget ({code}).{recovery_note}",
                 now=error_time,
                 retryable=False,
                 attempt=failed.get("attempts"),
@@ -465,7 +520,7 @@ async def execute_job(container: Any, job_id: str, *, worker_id: str = "worker")
                 failed,
                 stage=ev.STAGE_JOB,
                 status=ev.STATUS_FAILED,
-                message=f"Job failed ({code}).",
+                message=f"Job failed ({code}).{recovery_note}",
                 now=error_time,
                 retryable=False,
                 attempt=failed.get("attempts"),

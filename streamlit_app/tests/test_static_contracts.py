@@ -43,6 +43,38 @@ def test_every_theme_attribute_used_by_pages_exists():
     assert checked >= 19, f"expected the known call sites, only scanned {checked}"
 
 
+def test_session_persistence_is_wired_end_to_end():
+    """Reload survival: sid helpers, restore hook, gateway sync, backend routes."""
+    app_src = (STREAMLIT_ROOT / "app.py").read_text(encoding="utf-8")
+    assert "def _restore_ui_session(" in app_src
+    assert "_restore_ui_session()" in app_src  # actually invoked from main()
+
+    session_src = (STREAMLIT_ROOT / "state" / "session.py").read_text(encoding="utf-8")
+    assert 'SID_PARAM = "sid"' in session_src
+    for fn in ("current_sid", "set_sid", "clear_sid", "restore_auth"):
+        assert f"def {fn}(" in session_src, f"session.py is missing {fn}"
+
+    gateway_src = (STREAMLIT_ROOT / "api" / "gateway.py").read_text(encoding="utf-8")
+    for fn in ("_sync_ui_session", "drop_ui_session"):
+        assert f"def {fn}(" in gateway_src, f"gateway.py is missing {fn}"
+    assert "drop_ui_session()" in gateway_src  # invoked on logout
+
+    repo_root = STREAMLIT_ROOT.parent
+    auth_src = (repo_root / "app" / "api" / "v1" / "auth.py").read_text(encoding="utf-8")
+    assert '"/ui-session"' in auth_src  # save/load/delete routes exist
+    store_src = (repo_root / "infrastructure" / "redis" / "sessions.py").read_text(encoding="utf-8")
+    assert "setex" in store_src  # TTL-bound, not a plain set
+
+
+def test_workspace_tab_reads_use_the_ttl_cache():
+    """Workspace list GETs go through _tab_get so reruns don't storm the API."""
+    ws = (STREAMLIT_ROOT / "screens" / "exam_workspace.py").read_text(encoding="utf-8")
+    assert "def _tab_get(" in ws
+    assert "def _tab_cache_clear(" in ws
+    assert ws.count("_tab_get(") >= 5  # exam + audit + jobs + questions + rubrics
+    assert ws.count("_tab_cache_clear()") >= 6  # cleared after every mutation
+
+
 def test_goto_targets_are_registered_url_paths():
     """Every helpers.goto("x") target must be an st.Page url_path in app.py."""
     goto_targets: set[str] = set()
@@ -93,3 +125,33 @@ def test_no_deprecated_use_container_width_left():
         if "use_container_width" in line
     ]
     assert not offenders, f"use_container_width is deprecated (use width='stretch'): {offenders}"
+
+
+def test_submission_replace_uses_put():
+    """The backend ``PUT /submissions/{id}`` is PUT-only: a POST would 405.
+
+    Regression: the replace button previously called ``client.upload()`` which
+    hardcoded POST, so students could never correct a submission.
+    """
+    exams_src = (STREAMLIT_ROOT / "screens" / "student_exams.py").read_text(encoding="utf-8")
+    block = re.search(
+        r'client\.upload\(\s*f"/api/v1/submissions/\{submission_id\}".*?\)',
+        exams_src,
+        re.DOTALL,
+    )
+    assert block, "replace-submission upload call site not found"
+    assert 'method="PUT"' in block.group(0), (
+        "replace submission must call client.upload(..., method='PUT') to match "
+        "the backend route"
+    )
+
+
+def test_no_blank_spacer_writes():
+    """Empty ``st.write("")`` spacers made every screen look loosely packed."""
+    offenders = [
+        f"{path.name}:{lineno}"
+        for path in _app_sources()
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if 'st.write("")' in line
+    ]
+    assert not offenders, f"blank st.write('') spacers (use theme/CSS spacing): {offenders}"

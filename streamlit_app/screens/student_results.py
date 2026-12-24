@@ -13,6 +13,7 @@ from streamlit_app.api.gateway import get_client
 from streamlit_app.components import theme
 from streamlit_app.components.helpers import esc, fmt_dt, show_error
 from streamlit_app.components.mascot import mascot
+from streamlit_app.state import session as ses
 
 MIN_REASON = 10
 
@@ -113,7 +114,9 @@ def _raise_grievance_form(exam: dict, result: dict, client) -> None:
     except ApiError as exc:
         show_error(exc, what="grievance")
         return
-    mascot("celebrate", size=64, caption="Grievance submitted")
+    ses.set_flash(
+        "Grievance submitted - your teacher will review it.", kind="success"
+    )
     st.rerun()
 
 
@@ -139,7 +142,6 @@ def _grievances_tab(declared: list[dict], grievances: list[dict], client) -> Non
             if grievance.get("ai_recommendation"):
                 with st.expander("AI recommendation (informational)"):
                     st.json(grievance["ai_recommendation"])
-        st.write("")
 
 
 __all__ = ["render"]

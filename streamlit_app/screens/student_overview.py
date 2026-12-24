@@ -60,7 +60,6 @@ def render() -> None:
                     f'<div class="meta">Question paper: '
                     f'{"available" if item.get("has_question_paper") else "not yet"}</div>'
                 )
-                st.write("")
         else:
             theme.empty_state("No open exams right now.")
 
@@ -84,7 +83,6 @@ def render() -> None:
                     f'{esc(item.get("max_marks"))} · {esc(item.get("percentage"))}%</h4>'
                     f'<div class="meta">Declared {fmt_dt(item.get("declared_at"))}</div>'
                 )
-                st.write("")
             if st.button("Open results & feedback"):
                 goto("student_results")
         else:

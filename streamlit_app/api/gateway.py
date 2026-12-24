@@ -45,14 +45,16 @@ def _sync_ui_session() -> None:
 
     Called after login and after every silent refresh so the stored bundle never
     goes stale; the sid stays in the URL and survives page reloads. Any failure
-    here must never break authentication itself.
+    here must never break authentication itself - but it is surfaced as a toast
+    so a broken persistence path is never silent (it previously failed unnoticed
+    while the backend was down, costing the user their session on every reload).
     """
     auth = ses.auth()
     if not auth or not auth.get("access_token"):
         return
     sid = ses.current_sid() or secrets.token_urlsafe(32)
-    with contextlib.suppress(Exception):
-        get_client().post(
+    try:
+        resp = get_client().post(
             "/api/v1/auth/ui-session",
             json={
                 "sid": sid,
@@ -62,8 +64,18 @@ def _sync_ui_session() -> None:
                 "user": auth.get("user") or {},
             },
         )
-        if not ses.current_sid():
-            ses.set_sid(sid)
+        saved = bool(resp.get("saved", True)) if isinstance(resp, dict) else True
+    except Exception:
+        saved = False
+    # Always keep the sid: the next silent refresh retries the sync once the
+    # backend recovers, so a transient outage costs nothing.
+    ses.set_sid(sid)
+    if not saved:
+        st.toast(
+            "Reload persistence unavailable (backend/Redis unreachable) - "
+            "you will be asked to sign in again after a refresh.",
+            icon="⚠️",
+        )
 
 
 def drop_ui_session() -> None:

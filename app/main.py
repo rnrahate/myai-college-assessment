@@ -91,14 +91,14 @@ def create_app(
             dispatch_mode=app_settings.dispatch_mode,
             database=app_settings.mongodb_database,
         )
-        # Optional persistent browser session (Playwright). Fail-soft: a missing
-        # chromium install must never block API startup.
+        # Optional persistent browser session (Playwright). It starts lazily on
+        # first use - never at boot - and the shutdown hook below flushes it if
+        # anything opened it. Fail-soft: browser problems never block the API.
         browser_session = None
         try:
             from browser_session import get_browser_session
 
             browser_session = get_browser_session()
-            await browser_session.initialize()
         except Exception as exc:
             logger.warning(
                 "browser_session_unavailable",

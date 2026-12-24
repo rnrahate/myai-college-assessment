@@ -88,7 +88,10 @@ class BGEEmbeddings:
                 f"Embedding model '{model_name}' could not be loaded on CPU. Check the local model cache/network.",
                 details={"model": model_name},
             ) from exc
-        dim = int(self._model.get_sentence_embedding_dimension())
+        # sentence-transformers renamed the accessor; the old name emits a
+        # FutureWarning on new versions and is the only one on old versions.
+        getter = getattr(self._model, "get_embedding_dimension", None)
+        dim = int(getter() if getter is not None else self._model.get_sentence_embedding_dimension())
         if dim != EXPECTED_DIM:
             raise ServiceUnavailableError(
                 f"Embedding model returned dimension {dim}, expected {EXPECTED_DIM}. Refusing mixed-dimension index.",

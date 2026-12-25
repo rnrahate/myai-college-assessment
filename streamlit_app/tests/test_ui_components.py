@@ -19,6 +19,7 @@ from streamlit_app.components.mascot import MASCOT_ANIMATION, STATES, mood_for  
 from streamlit_app.components.timeline import (  # noqa: E402
     DOCUMENT_STAGES,
     EVALUATION_STAGES,
+    build_flow_html,
     latest_progress,
     render_timeline,
     stage_of,
@@ -79,6 +80,79 @@ def test_render_timeline_marks_only_announced_stages(capsys):
     render_timeline(
         job_type="teacher_preparation", current_stage="ocr", status="RUNNING", history=history
     )  # must not raise
+
+
+def test_flow_running_route_marks_done_active_pending():
+    """A live job: travelled stages get checks, the current one highlights."""
+    history = [{"stage": "job"}, {"stage": "file_validation"}, {"stage": "native_extraction"}]
+    html = build_flow_html(
+        job_type="teacher_preparation",
+        current_stage="native_extraction",
+        status="RUNNING",
+        history=history,
+    )
+    assert html.count("flow-step done") == 2
+    assert "flow-step active" in html
+    assert html.count("flow-step pending") == 6  # 9 stages - 2 done - 1 active
+    assert "stage 3 of 9" in html
+    assert "flow-step failed" not in html
+    assert "flow-step skipped" not in html
+    assert "flow-link" in html  # connectors render the route direction
+
+
+def test_flow_failed_stage_carries_backend_error():
+    """FAILED (durable UPPERCASE record) highlights the exact stage + message."""
+    history = [{"stage": "job"}, {"stage": "file_validation"}]
+    html = build_flow_html(
+        job_type="teacher_preparation",
+        current_stage="file_validation",
+        status="FAILED",
+        history=history,
+        error_message="Extraction failed: <script>alert(1)</script>",
+    )
+    assert "flow-step failed" in html
+    assert "flow-step active" not in html  # terminal jobs never show "active"
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html  # error is escaped
+    assert "<script>alert(1)</script>" not in html
+    assert "not reached" in html  # unreached stages document the stopped route
+
+
+def test_flow_completed_marks_unreached_branch_as_skipped():
+    """A completed run shows the exact route: fallback OCR was not needed."""
+    taken = [
+        "job",
+        "file_validation",
+        "native_extraction",
+        "ocr",
+        "extraction_completed",
+        "question_formatting",
+        "rubric",
+        "rubric_approval",
+    ]
+    html = build_flow_html(
+        job_type="teacher_preparation",
+        current_stage="rubric_approval",
+        status="COMPLETED",
+        history=[{"stage": s} for s in taken],
+    )
+    assert "flow-step skipped" in html  # ocr_fallback branch not taken
+    assert "flow-step active" not in html  # COMPLETED must not pulse the last stage
+    assert "flow-step failed" not in html
+    assert html.count("flow-step done") == 8
+
+
+def test_flow_failure_before_first_stage_shows_banner():
+    """A job that died before announcing any stage still shows its error."""
+    html = build_flow_html(
+        job_type="teacher_preparation",
+        current_stage=None,
+        status="FAILED",
+        history=[],
+        error_message="Worker lease expired; requeued",
+    )
+    assert "flow-banner" in html
+    assert "Worker lease expired" in html
+    assert "flow-step failed" not in html
 
 
 def test_latest_progress_normalises_scales():

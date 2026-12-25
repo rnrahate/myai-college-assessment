@@ -19,8 +19,10 @@ def inject_css() -> None:
     """Load the design system once per browser session."""
     if st.session_state.get("_myai_css_loaded"):
         return
-    st.session_state["_myai_css_loaded"] = True
+    # Render first, flag second: if the markdown ever failed, the next run
+    # retries instead of leaving the session permanently unstyled.
     st.markdown(f"<style>{_CSS_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+    st.session_state["_myai_css_loaded"] = True
 
 
 def page_header(eyebrow: str, title: str, subtitle: str = "") -> None:

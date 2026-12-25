@@ -435,3 +435,22 @@ def test_sign_out_clears_the_sid(fake_api, monkeypatch):
     # sign-out happened on the overview, so the public workspace shows (not login)
     assert "Assessment workspace" in _texts(at)
     assert "login_email" not in _login_keys(at)
+
+
+def test_sid_restored_into_url_after_query_params_lost(fake_api, monkeypatch):
+    """st.navigation rewrites the URL to a bare path on page changes and drops
+    ?sid=; the next run must re-stamp it from the session-state backup so a
+    reload can still restore the session (owner's reload->login defect)."""
+    import streamlit as st
+
+    monkeypatch.setattr(st, "query_params", {"sid": "S" * 43})
+    at = AppTest.from_file(str(APP_PATH))
+    at.session_state[ses.AUTH_KEY] = _auth("teacher", "Tina")
+    _run(at)
+    assert not at.exception, f"page crashed: {at.exception}"
+
+    # simulate the nav click: the client reports a URL with no query params
+    monkeypatch.setattr(st, "query_params", {})
+    _run(at)
+    assert not at.exception, f"page crashed: {at.exception}"
+    assert st.query_params.get("sid") == "S" * 43

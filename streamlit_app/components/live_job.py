@@ -116,8 +116,16 @@ def _live_fragment(job_id: str, job: dict[str, Any], key_prefix: str) -> None:
     if note:
         st.caption(f"Live channel: {note}")
 
+    error = job.get("last_error") or {}
+    error_message = (
+        (str(error.get("message") or "").strip() or "The job failed.") if tone == "failed" else None
+    )
     render_timeline(
-        job_type=str(job.get("type") or ""), current_stage=stage, status=status, history=events
+        job_type=str(job.get("type") or ""),
+        current_stage=stage,
+        status=status,
+        history=events,
+        error_message=error_message,
     )
 
     last_message = next(
@@ -132,9 +140,9 @@ def _live_fragment(job_id: str, job: dict[str, Any], key_prefix: str) -> None:
         st.caption(f"Latest: {last_message}")
 
     # ------------------------------------------------------------- failures
+    # The failing stage itself carries the error inline (see timeline.py); only
+    # the attempt counter and the retry action live below the workflow.
     if tone == "failed":
-        error = job.get("last_error") or {}
-        st.error(str(error.get("message") or "The job failed."))
         st.caption(f"Attempts: {job.get('attempts')} / {job.get('max_attempts')}")
         if st.button("Retry job", key=f"{key_prefix}_retry_{job_id}", type="primary"):
             try:

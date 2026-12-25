@@ -175,59 +175,168 @@ p, li, div {
 .badge.pending { color: var(--text-secondary); }
 .badge.retrying { color: #92400e; border-color: var(--accent); background: var(--highlight); }
 
-/* ------------------------------------------------------- stage timeline */
-.timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-left: 1px solid var(--border);
+/* --------------------------------------------------- graphical workflow */
+.flow {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-2) 0 var(--space-3);
 }
 
-.timeline li {
-  position: relative;
-  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+/* Job failed before any stage was announced: error still must be visible. */
+.flow-banner {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: var(--error);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
   font-size: 0.875rem;
+  margin-bottom: var(--space-3);
+}
+
+.flow-step {
+  display: flex;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.flow-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 26px;
+  flex: none;
+}
+
+.flow-node {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--bg);
+  border: 2px solid var(--border);
   color: var(--text-secondary);
 }
 
-.timeline li::before {
-  content: "";
-  position: absolute;
-  left: -5px;
-  top: 14px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 1px solid var(--border);
+.flow-link {
+  width: 2px;
+  flex: 1 1 auto;
+  min-height: 16px;
+  margin: 3px 0;
+  background: var(--border);
+  position: relative;
 }
 
-.timeline li .stage-time {
+/* Direction chevron: the workflow reads top-to-bottom as a route. */
+.flow-link::after {
+  content: "\25BE";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  line-height: 1;
+  color: var(--border);
+  background: var(--bg);
+}
+
+.flow-card {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: var(--space-2) var(--space-3);
+}
+
+.flow-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.flow-label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.flow-note {
   font-family: var(--font-mono);
   font-size: 0.6875rem;
-  color: var(--text-secondary);
-  margin-left: var(--space-2);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand);
+  margin-top: var(--space-1);
 }
 
-.timeline li.done { color: var(--text); }
-.timeline li.done::before { background: var(--success); border-color: var(--success); }
+.flow-error {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border-left: 3px solid var(--error);
+  background: #fef2f2;
+  font-size: 0.8125rem;
+  color: var(--error);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
 
-.timeline li.active { color: var(--text); font-weight: 600; }
-.timeline li.active::before {
+/* Route travelled: green node + green connector with direction chevron. */
+.flow-step.done .flow-node {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+.flow-step.done .flow-link { background: var(--success); }
+.flow-step.done .flow-link::after { color: var(--success); }
+
+/* Current stage: highlighted card + spinning node (bound to live state only). */
+.flow-step.active .flow-node {
   background: var(--brand);
   border-color: var(--brand);
-  animation: stage-pulse 1.4s ease-in-out infinite;
+  color: #fff;
+  animation: flow-spin 1.1s linear infinite;
 }
+.flow-step.active .flow-card {
+  border-color: var(--brand);
+  background: var(--bg-warm);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+.flow-step.active .flow-label { color: var(--brand-hover); }
 
-.timeline li.failed { color: var(--error); }
-.timeline li.failed::before { background: var(--error); border-color: var(--error); }
+/* Failed stage: red node, tinted card, backend error inline. */
+.flow-step.failed .flow-node {
+  background: var(--error);
+  border-color: var(--error);
+  color: #fff;
+}
+.flow-step.failed .flow-card {
+  border-color: #fecaca;
+  background: #fef2f2;
+  box-shadow: inset 3px 0 0 var(--error);
+}
+.flow-step.failed .flow-label { color: var(--error); }
+
+/* Not yet (live job) - dimmed, never animated. */
+.flow-step.pending .flow-card { opacity: 0.6; }
+.flow-step.pending .flow-label { font-weight: 500; color: var(--text-secondary); }
+
+/* Branch the route did not take (terminal job) - dashed, documents the path. */
+.flow-step.skipped .flow-node { border-style: dashed; }
+.flow-step.skipped .flow-card { opacity: 0.55; border-style: dashed; }
+.flow-step.skipped .flow-label { font-weight: 500; color: var(--text-secondary); }
 
 /* ------------------------------------------------------------ animations
    Only run while the UI is bound to a live backend state (class toggled by
    Python) and never when the user prefers reduced motion. No idle loops. */
-@keyframes stage-pulse {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.45); opacity: 0.55; }
+@keyframes flow-spin {
+  to { transform: rotate(360deg); }
 }
 
 @keyframes bar-stripes {

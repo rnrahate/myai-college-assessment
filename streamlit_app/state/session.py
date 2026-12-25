@@ -66,21 +66,44 @@ def clear_auth() -> None:
 
 
 # ------------------------------------------------------------------ reload survival (sid in URL)
+_SID_STATE_KEY = "_ui_sid"  # session-state copy: survives reruns + navigation
+
+
 def current_sid() -> str:
-    """Opaque server-side session reference from the URL (``""`` when absent)."""
+    """Opaque session reference: URL first, session-state fallback.
+
+    ``st.navigation`` rewrites the URL to a bare path on every page change and
+    drops unknown query params, and the server then repopulates query params
+    from that stripped URL - so the URL copy alone is lost after the first
+    sidebar click (owner's reload->login defect). The session-state copy
+    survives reruns (including navigation) and is re-stamped into the URL each
+    run; on a real page reload the URL copy is what the restore reads.
+    """
     try:
-        return str(st.query_params.get(SID_PARAM) or "").strip()
+        sid = str(st.query_params.get(SID_PARAM) or "").strip()
+    except Exception:
+        sid = ""
+    if sid:
+        with contextlib.suppress(Exception):
+            st.session_state[_SID_STATE_KEY] = sid
+        return sid
+    try:
+        return str(st.session_state.get(_SID_STATE_KEY) or "").strip()
     except Exception:
         return ""
 
 
 def set_sid(sid: str) -> None:
-    """Best-effort: keep the sid in the URL so a reload can restore the session."""
+    """Best-effort: keep the sid in URL + session state so a reload can restore it."""
+    with contextlib.suppress(Exception):
+        st.session_state[_SID_STATE_KEY] = sid
     with contextlib.suppress(Exception):
         st.query_params[SID_PARAM] = sid
 
 
 def clear_sid() -> None:
+    with contextlib.suppress(Exception):
+        st.session_state.pop(_SID_STATE_KEY, None)
     with contextlib.suppress(Exception):
         if SID_PARAM in st.query_params:
             del st.query_params[SID_PARAM]

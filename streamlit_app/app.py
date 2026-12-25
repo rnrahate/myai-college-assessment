@@ -298,6 +298,15 @@ def main() -> None:
     navigation = st.navigation(pages)
     navigation.run()
 
+    # st.navigation rewrites the URL to a bare path on every page change and
+    # drops unknown query params, silently stripping ?sid= after the first
+    # sidebar click (owner's reload->login defect). Re-stamp it from the
+    # session-state backup; the write enqueues page_info_changed and does not
+    # trigger a rerun.
+    sid = ses.current_sid()
+    if sid:
+        st.query_params[ses.SID_PARAM] = sid
+
 
 if __name__ == "__main__":
     main()
